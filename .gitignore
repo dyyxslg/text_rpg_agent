@@ -1,0 +1,32 @@
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# ---------- Jupyter ----------
+.ipynb_checkpoints/
+
+# ---------- 密钥（重要：绝不要提交 .env）----------
+.env
+
+# ---------- 运行时生成的记忆库 ----------
+data/memory/*.db
+data/memory/*.db-wal
+data/memory/*.db-shm
+
+# ---------- 运行时生成的玩法状态库 ----------
+# 好感度 / 任务 / 线索 / 判定日志。与记忆库分开存放，互不影响。
+data/game/
+
+# ---------- 框架运行时产物 ----------
+outputs/tool-output/
+logs/
+*.log
+
+# ---------- 编辑器 / 系统 ----------
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

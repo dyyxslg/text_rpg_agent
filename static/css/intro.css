@@ -1,0 +1,150 @@
+/* ===========================================================================
+   intro.css —— 开局新手引导弹窗（第七个加载）
+   ===========================================================================
+   ★★ 这个文件是**纯新增**的：全篇只定义 .intro-* / #intro-overlay /
+      #btn-intro-start 这几个新选择器，没有覆写任何一条已有规则，
+      酒馆页面、对话、骰子、好感系统的样式一个字都没动。
+
+   【复用而不是重画】
+     羊皮纸材质直接挂 theme.css 的 .parchment（那是本项目唯一的"纸"材质，
+     结局横幅用的也是它），标题条直接挂 .plate（20px 加粗古金），
+     按钮直接挂 .btn.btn--primary（18px 加粗金字）。所以弹窗一出生就和
+     六块面板、骰子弹窗、地图卷轴是同一套语言 —— 没有新造材质。
+
+   【字号】
+     全部走 theme.css 的 --fs-* 阶梯，不另写散数：
+       标题条 --fs-plate(20px) / 正文 --fs-body(17px) / 按钮 --fs-btn(18px)
+
+   【层级】
+     .overlay 默认 z-index:80；弹窗必须盖住地图(80)、骰子(80)、
+     结局横幅(70)、提示条(60)，所以单独提到 90。
+     ★ 但仍然低于 #boot 的 200 —— 首屏「迷雾小镇」载入遮罩会先把弹窗
+       盖住，等资源取完、遮罩淡出之后弹窗才露出来，这是想要的效果：
+       玩家看到的是「载入完 → 翻开一页序章」，而不是两个遮罩打架。
+
+   ★★ 【为什么这里要把 .overlay 的 absolute 改成 fixed】
+     .overlay 是 absolute + inset:0，也就是"铺满 #stage"。
+     而 #stage 在 800×600 这类小屏上会被下限顶到 1300×731，比视口大得多，
+     玩家只看得见它的左上角 —— 那样弹窗会有一大半在屏幕外，
+     要拖着整页滚才能读，第一印象就毁了。
+     改成 fixed 之后，覆盖层相对**视口**定位，弹窗永远在玩家眼前居中。
+     安全性已实测确认：#stage / body / html 上都没有 transform / filter /
+     perspective / contain（有的话 fixed 会被它们"困住"变回 absolute），
+     所以 fixed 能正常逃出 #stage 的 overflow:hidden。
+   =========================================================================== */
+
+#intro-overlay {
+    z-index: 90;
+    position: fixed;
+}
+
+.intro-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    /* ★ 双保险：设计尺寸是 64rem，但绝不能超过视口。
+       小屏上 vw/vh 这一侧生效，大屏上 rem 这一侧生效 —— 所以画面放大时
+       弹窗跟着舞台等比放大，画面很小时弹窗缩到刚好放得下。 */
+    width: min(64rem, 92vw);
+    max-height: min(48rem, 90vh);
+    padding: 1.1rem 1.3rem 1.2rem;
+    border-radius: 0.7rem;
+    border: 0.09rem solid rgba(90, 66, 32, 0.62);
+    /* 纸面比 --c-parch 再提亮一点点：这是全屏第一眼看到的东西，
+       底子亮一档，17px 的深褐字就更有余量。 */
+    background-color: var(--c-parch-lit);
+    animation: intro-in 0.42s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+@keyframes intro-in {
+    from { opacity: 0; transform: scale(0.94) translateY(1.4rem); }
+    to   { opacity: 1; transform: none; }
+}
+
+/* ---- 正文区（可以滚，但正常不会滚）--------------------------------------- */
+.intro-body {
+    flex: 1;
+    min-height: 0;
+    padding: 0 0.5rem 0.2rem;
+}
+
+/* 两段小标题：直接复用 .plate 的深色铜牌，和「当前任务 / 好感度」完全一致。
+   牌子上是古金字、牌子下是深褐字，层级一眼就分开。 */
+.intro-panel .plate {
+    margin: 0.2rem 0 0.55rem;
+}
+
+/* ---- 开场故事 ------------------------------------------------------------ */
+.intro-story {
+    margin: 0 0 1.25rem;
+    font-family: var(--font-body);
+    font-size: var(--fs-body);          /* 17px */
+    line-height: 1.75;
+    letter-spacing: 0.02em;
+    text-align: justify;
+    /* 中文长段落的惯例：首行缩进两格 */
+    text-indent: 2em;
+    /* 深褐墨色。纸面亮（#ded0ab），这组对比度约 11:1 —— 远超 4.5:1。
+       ★ 不带任何 text-shadow：深字压亮纸再加投影只会把笔画边缘糊掉。 */
+    color: var(--c-text);
+}
+
+/* ---- 玩法指南列表 -------------------------------------------------------- */
+.intro-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.intro-list li {
+    position: relative;
+    margin: 0 0 0.55rem;
+    padding-left: 1.6rem;
+    font-family: var(--font-body);
+    font-size: var(--fs-body);          /* 17px */
+    line-height: 1.75;
+    letter-spacing: 0.02em;
+    color: var(--c-text);
+}
+.intro-list li:last-child { margin-bottom: 0; }
+
+/* 行首一枚小铜菱 —— 用伪元素画，不依赖字体里的项目符号
+   （字体里那个 • 大小和位置随字体变，中文衬线下经常偏得很难看） */
+.intro-list li::before {
+    content: "";
+    position: absolute;
+    left: 0.3rem;
+    top: 0.72rem;
+    width: 0.42rem;
+    height: 0.42rem;
+    transform: rotate(45deg);
+    background: linear-gradient(135deg, var(--c-bronze-lit), var(--c-bronze));
+    box-shadow: 0 0 0 0.06rem rgba(41, 26, 12, 0.55);
+}
+
+/* 列表里的重点词（行动名 / D20 / 好感度）：加粗 + 压深，
+   不换字号、不换颜色族 —— 不然就会出现第 7 档字号，层级反而乱。 */
+.intro-list li b {
+    font-weight: 700;
+    color: #2a1a08;
+}
+
+/* ---- 底部：开始冒险 ------------------------------------------------------ */
+.intro-foot {
+    flex: none;
+    display: flex;
+    justify-content: center;
+    /* 纸的底边比正文区再压一道，让"页脚"和"正文"分开 */
+    margin-top: 0.85rem;
+    padding-top: 0.8rem;
+    border-top: 0.07rem solid rgba(90, 66, 32, 0.34);
+}
+
+#btn-intro-start {
+    padding: 0.5rem 2.2rem;
+    font-size: var(--fs-btn);           /* 18px */
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: 0.2em;
+    text-indent: 0.2em;
+}

@@ -1,0 +1,86 @@
+{
+  "version": "1.0",
+  "description": "线索配置。线索是玩家从 NPC 处换来的「碎片信息」，集齐关键线索才能拼出遗迹的真相。\n\n【解锁条件语法】（quests.json / scenes.json 用同一套）\n  {\"any\": [...]}  任一条件满足即可解锁\n  {\"all\": [...]}  全部满足才解锁\n  {\"not\": {...}}  取反\n叶子条件四种：\n  1. 好感度   {\"type\":\"affinity\",\"npc_id\":\"npc_thief\",\"min\":61}\n  2. 骰子结果 {\"type\":\"dice\",\"action_type\":\"investigate\",\"min_outcome\":\"success\",\"npc_id\":\"npc_scholar\"}\n              min_outcome 可选值（由低到高）：critical_fail / fail / success / great_success / critical_success\n              npc_id 可省略，省略即「对任何 NPC 达成该结果都算」\n  3. 已有线索 {\"type\":\"clue\",\"clue_id\":\"clue_rubbing\"}\n  4. 已完成目标 {\"type\":\"objective\",\"quest_id\":\"quest_main\",\"objective_id\":\"obj_3\"}\n\n  「关键线索」的判定见 key_clue_ids：集齐这些才会触发结局。\n\n【★ 写好感度条件时的一个坑】\n  新玩家与任何 NPC 的初始好感度就是 50。所以 {\"type\":\"affinity\",\"min\":N} 里的 N\n  只要 ≤ 50，就等于是「没有门槛」—— 玩家一开局就满足，线索会莫名其妙地直接解锁。\n  要真正卡住，N 应当写 61（友好档）或更高。\n  加载时会自动检查这一点并对可疑写法打 warning（见 conditions.lint_condition）。",
+  "key_clue_ids": ["clue_roster", "clue_star", "clue_tunnel"],
+  "clues": [
+    {
+      "clue_id": "clue_rumor",
+      "title": "北门的传闻",
+      "source_npc": "npc_tavern",
+      "text": "北门外那道拱门，从前年起就不太对劲。进去过的人，回来的是一个都没有。酒馆里没人敢大声聊这个——艾琳说到这儿时，把声音压得比平常低。",
+      "unlock": {
+        "any": [
+          { "type": "dice", "action_type": "inquire", "min_outcome": "success", "npc_id": "npc_tavern" },
+          { "type": "affinity", "npc_id": "npc_tavern", "min": 61 }
+        ]
+      }
+    },
+    {
+      "clue_id": "clue_roster",
+      "title": "失踪者名册",
+      "source_npc": "npc_guard",
+      "text": "马克斯手里那本名册上划掉了四个名字：三个是调防走了，第四个是本地人，两年前进了拱门。通行令是马克斯签的，他一直把这一页压在最上面。",
+      "unlock": {
+        "any": [
+          { "type": "affinity", "npc_id": "npc_guard", "min": 61 },
+          { "type": "dice", "action_type": "persuade", "min_outcome": "success", "npc_id": "npc_guard" }
+        ]
+      }
+    },
+    {
+      "clue_id": "clue_rubbing",
+      "title": "石柱上的刻痕",
+      "source_npc": "npc_scholar",
+      "text": "塞拉比对出石柱上的刻痕属于北地支系，且不是随手乱刻——刻痕排布有周期，像是在记某种时间。她需要一份更清楚的拓片才能读下去。",
+      "unlock": {
+        "any": [
+          { "type": "dice", "action_type": "investigate", "min_outcome": "success", "npc_id": "npc_scholar" },
+          { "type": "affinity", "npc_id": "npc_scholar", "min": 61 }
+        ]
+      }
+    },
+    {
+      "clue_id": "clue_star",
+      "title": "星轨残句",
+      "source_npc": "npc_scholar",
+      "text": "《星轨志》残卷里有一句「门开于雾散之时」，句读格式和石柱上的刻痕一模一样。塞拉的手指在这行字上停了很久，才说：这句话不是在讲门，是在讲时间。",
+      "unlock": {
+        "all": [
+          { "type": "clue", "clue_id": "clue_rubbing" },
+          {
+            "any": [
+              { "type": "affinity", "npc_id": "npc_scholar", "min": 61 },
+              { "type": "dice", "action_type": "inquire", "min_outcome": "success", "npc_id": "npc_scholar" }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "clue_id": "clue_tunnel",
+      "title": "干石井下的密道",
+      "source_npc": "npc_thief",
+      "text": "广场那口干石井底下连着一道废弃的排水道，能绕开北门，一直通到荒原上。莉莉靠它给自己留了条退路，从没告诉过第二个人。",
+      "unlock": {
+        "any": [
+          { "type": "affinity", "npc_id": "npc_thief", "min": 61 },
+          { "type": "dice", "action_type": "persuade", "min_outcome": "success", "npc_id": "npc_thief" },
+          { "type": "dice", "action_type": "investigate", "min_outcome": "great_success", "npc_id": "npc_thief" }
+        ]
+      }
+    },
+    {
+      "clue_id": "clue_ember",
+      "title": "炉灰里的碎铁",
+      "source_npc": "npc_blacksmith",
+      "text": "老张收着一块从荒原上捡回来的碎铁，锈得太均匀了——照他的说法，「好铁锈不出这个样子」。他没说它原来嵌在什么地方，只说不像这个年头的东西。",
+      "unlock": {
+        "any": [
+          { "type": "affinity", "npc_id": "npc_blacksmith", "min": 61 },
+          { "type": "dice", "action_type": "trade", "min_outcome": "success", "npc_id": "npc_blacksmith" },
+          { "type": "dice", "action_type": "inquire", "min_outcome": "great_success", "npc_id": "npc_blacksmith" }
+        ]
+      }
+    }
+  ]
+}

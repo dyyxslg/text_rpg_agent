@@ -1,0 +1,34 @@
+# ============================================================
+# 基于大模型智能体的 RPG 游戏 NPC 对话系统 - Python 依赖
+# 安装：python -m pip install -r requirements.txt
+# ============================================================
+
+# ---------- 智能体框架 ----------
+# 注意：这里刻意不写 hello-agents[all]。
+# [all] 会额外拉取 qdrant-client / neo4j 等向量库与图库依赖，
+# 而本项目采用「关键词检索」方案，不需要它们，保持依赖轻量。
+hello-agents>=1.0.0
+
+# ---------- 大模型调用 ----------
+openai>=1.0.0
+
+# ---------- Web 服务（FastAPI 后端）----------
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+pydantic>=2.0.0
+
+# ---------- 配置与工具 ----------
+python-dotenv>=1.0.0
+requests>=2.31.0
+
+# ---------- 测试与演示 ----------
+# main.ipynb 用于脱离网页前端单独调试 AI 对话
+pytest>=8.0.0
+httpx>=0.27.0
+jupyterlab>=4.0.0
+# ipykernel 是 Notebook 的运行内核。jupyterlab 不一定会把它当作强依赖装上，
+# 缺了它打开 main.ipynb 会提示"没有可用的内核"，所以这里显式列出。
+ipykernel>=6.29.0
+# nbconvert 用于命令行一键执行 Notebook：
+#   jupyter nbconvert --to notebook --execute main.ipynb --output main.executed.ipynb
+nbconvert>=7.16.0

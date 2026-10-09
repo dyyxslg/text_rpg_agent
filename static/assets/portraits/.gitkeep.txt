@@ -1,0 +1,1 @@
+把 NPC 半身立绘放在这里，文件名必须是 <npc_id>.png —— 详见 ../README.md

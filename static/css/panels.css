@@ -1,0 +1,1606 @@
+/* ===========================================================================
+   panels.css —— 六块面板各自的材质与内部零件
+   ===========================================================================
+   ★ 这一版和旧版最大的区别：**六块面板不再是同一种材质。**
+
+     旧版所有面板共用 `.frame-wood > .frame-inner` 一套"羊皮纸 + 木框"，
+     所以六块看着一模一样，整体就成了"同一个 Demo"。
+     新版由 theme.css 把 .frame-wood / .frame-inner 降级成**中性深色底**，
+     个性全部交给这里的 `.panel-*` 分别覆写：
+
+       顶部铭牌    铁链悬牌        木牌 + 铜包边 + 从画布顶边垂下的两条铁链
+       人物名册    皮质账册        深棕皮革 + 六颗铜铆钉 + 条目间的装订压线
+       玩家落款    同一本账册下半  与名册同材质，靠"零间隙"呼应成一本
+       古书日志    皮革书          左书脊（凸棱绳结）+ 顶角破损封蜡
+                                  （任务页 / 线索页是这本书的两页，零间隙拼接）
+       台词纸带    撕裂卷轴        纸 + 两端卷边 + 上下毛边
+       行动台      金属战术盘      锈铁底板 + 内圈刻线 + 边缘铆钉
+
+   ★ 可读性规矩：**纸上的字用深棕，暗底上的字用米黄**，全页没有一处纯黑。
+     所以"深色材质"的面板（名册 / 玩家 / 行动台 / 铭牌）用 --c-text-onDark，
+     "纸材质"的面板（古书两页 / 台词纸带）用 --c-text。
+
+   ★ 依赖提醒：JS 只认 id、`.aff-row`/`.btn`/`.map-card`/`.player-card`、
+     以及 .active/.locked/.current/.done/.fresh/.show 这些**状态类名**。
+     下面所有选择器都保留这些名字，只是改画法。
+   =========================================================================== */
+
+
+/* ===========================================================================
+   ① 顶部：悬挂的场景铭牌
+   ===========================================================================
+   结构（写死在 index.html 里）：
+     .panel-title.frame-wood
+       └ .frame-inner
+           └ .scene-head
+               ├ .scene-name#scene-name   场景大名 —— 全页唯一的毛笔焦点
+               └ .scene-sub #scene-sub    副标题
+
+   ★ 这里把 .panel-title 的"木框"整个关掉：它不再是一块面板，而是
+     **一块从画布顶边吊下来的木牌**。所以 background/border/box-shadow 全部清空，
+     只留 .frame-inner 当牌面，两个伪元素腾出来画铁链。
+   =========================================================================== */
+.panel-title {
+    top: 0.4rem;
+    padding: 1.3rem 0 0;            /* 上方留出的这一段就是"铁链段" */
+    background: none;
+    border: none;
+    box-shadow: none;
+}
+
+/* 两条铁链：从画布顶边（y=0）垂到牌面上沿 -------------------------------
+   top: -0.4rem 正好补回 .panel-title 的 top，让链子从画面最上沿开始长。
+   链环用"重复的椭圆环"画：一个 background-size 单元 = 一个环。 */
+.panel-title::before,
+.panel-title::after {
+    content: "";
+    position: absolute;
+    top: -0.4rem;
+    width: 0.3rem;
+    height: 1.7rem;
+    pointer-events: none;
+    background-image:
+        radial-gradient(ellipse 100% 42% at 50% 50%,
+            transparent 0 54%, #6d5a3c 58% 100%);
+    background-size: 0.3rem 0.42rem;
+    background-repeat: repeat-y;
+    filter: drop-shadow(0 0 0.16rem rgba(0, 0, 0, 0.9));
+}
+.panel-title::before { left: 12rem; }
+.panel-title::after  { right: 12rem; }
+
+/* 牌面：旧木 + 铜包边 + 刻字凹槽 ---------------------------------------- */
+.panel-title > .frame-inner {
+    width: 34rem;
+    margin: 0 auto;
+    /* ★ 上下内边距从 0.62/0.7 收到 0.34/0.38：场景大名提到 28px 之后
+       牌面内容高了约 5px，而牌子的 top 是钉死的（0.4rem）。
+       不把这 8px 让出来，牌子就会往下长、盖住拱楣上的场景简介。 */
+    padding: 0.34rem 1.6rem 0.38rem;
+    border-radius: 0.5rem 0.5rem 0.7rem 0.7rem;
+    border: 0.09rem solid rgba(143, 106, 36, 0.5);
+    background-color: var(--c-wood);
+    background-image:
+        /* 木纹 */
+        repeating-linear-gradient(91deg,
+            rgba(0, 0, 0, 0.3) 0 0.08rem, transparent 0.08rem 0.62rem),
+        /* 上下倒角：上受光、下背光，牌面有厚度 */
+        linear-gradient(180deg, rgba(255, 226, 172, 0.16) 0%, transparent 32%,
+            rgba(0, 0, 0, 0.55) 100%),
+        linear-gradient(168deg, #5d4223, #3a2714 58%, #1e1309);
+    color: var(--c-text-onDark);
+    box-shadow:
+        0 1.1rem 2.2rem rgba(0, 0, 0, 0.82),
+        0 0.35rem 0.7rem rgba(0, 0, 0, 0.6),
+        inset 0 0.14rem 0 rgba(255, 234, 190, 0.26),
+        inset 0 -0.18rem 0.34rem rgba(0, 0, 0, 0.7),
+        inset 0 0 2.4rem rgba(0, 0, 0, 0.42);
+}
+
+/* 场景大名 / 副标题 ------------------------------------------------------ */
+.scene-head {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.1rem;
+    line-height: 1.2;
+}
+
+/* ★ 全页唯一一处毛笔字（华文行楷）。别处一律隶书/仿宋/衬线。
+   浮雕写法：上缘压暗、下缘透暖光 —— 像凿进木头里。
+
+   ★★ 2026-10 改（原稿这里"发虚"）：
+      原来还叠了一层 `0 0 1.5rem rgba(202,158,66,0.5)` 的**大模糊金辉**。
+      1.5rem ≈ 19px 的模糊半径，字才 27px —— 光晕比笔画还宽，
+      整行字的边缘全被糊开了，这就是玩家看到的"发虚"。
+      现在把模糊层整个删掉，只留上下两道**零模糊**的浮雕硬边：
+      上缘一道 0.05rem 的暗线、下缘一道 0.07rem 的亮线。
+      字号同时提到 28px、字重加粗，靠"又大又实"去抢眼，而不是靠发光。 */
+.scene-name {
+    font-family: var(--font-scene);
+    font-size: var(--fs-hero);
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    text-indent: 0.2em;
+    color: #e8c97e;
+    text-shadow:
+        0 -0.07rem 0.05rem rgba(0, 0, 0, 0.95),
+        0 0.07rem 0 rgba(255, 244, 208, 0.20);
+}
+
+/* 副标题 —— 跟着大名一起抬一档，否则 28px 下面挂一行 10px 会显得断裂 */
+.scene-sub {
+    font-family: var(--font-doc);
+    font-size: var(--fs-aux);
+    letter-spacing: 0.16em;
+    text-indent: 0.16em;
+    color: var(--c-text-onDark-soft);
+    text-shadow:
+        0 -0.05rem 0.04rem rgba(0, 0, 0, 0.9),
+        0 0.05rem 0 rgba(255, 244, 208, 0.12);
+}
+
+
+/* ===========================================================================
+   ② 左栏上半：人物名册（皮质账册）
+   =========================================================================== */
+
+/* 书壳：深棕皮革 + 压出来的明暗 ----------------------------------------- */
+.panel-affinity,
+.panel-player {
+    border-color: #0a0603;
+    background-color: #382412;
+    background-image:
+        /* 皮革颗粒：三块不同疏密的小点，避免看出规律 */
+        radial-gradient(circle at 22% 18%, rgba(255, 220, 170, 0.05) 0 0.5%, transparent 0.72%),
+        radial-gradient(circle at 71% 63%, rgba(0, 0, 0, 0.3) 0 0.6%, transparent 0.84%),
+        radial-gradient(circle at 44% 82%, rgba(255, 220, 170, 0.04) 0 0.4%, transparent 0.6%),
+        /* 大块受光 / 背光 */
+        linear-gradient(158deg, rgba(255, 214, 158, 0.1) 0%, transparent 42%,
+            rgba(0, 0, 0, 0.52) 100%),
+        linear-gradient(165deg, #4d3319, #31200f 52%, #170f08);
+    background-size: 4.6rem 4.6rem, 5.4rem 5.4rem, 3.2rem 3.2rem, auto, auto;
+}
+
+/* 六颗铜铆钉：钉在皮革边框上 ---------------------------------------------
+   一颗铆钉 = 一个"中心亮、外圈暗、最外渐隐"的径向渐变。 */
+.panel-affinity::before,
+.panel-player::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background-image:
+        radial-gradient(circle 0.16rem at 0.42rem 0.42rem,
+            #cdb072 0 40%, #43310f 64%, rgba(0, 0, 0, 0.9) 80%, transparent 100%),
+        radial-gradient(circle 0.16rem at calc(100% - 0.42rem) 0.42rem,
+            #cdb072 0 40%, #43310f 64%, rgba(0, 0, 0, 0.9) 80%, transparent 100%),
+        radial-gradient(circle 0.16rem at 0.42rem calc(100% - 0.42rem),
+            #cdb072 0 40%, #43310f 64%, rgba(0, 0, 0, 0.9) 80%, transparent 100%),
+        radial-gradient(circle 0.16rem at calc(100% - 0.42rem) calc(100% - 0.42rem),
+            #cdb072 0 40%, #43310f 64%, rgba(0, 0, 0, 0.9) 80%, transparent 100%),
+        radial-gradient(circle 0.16rem at 0.42rem 50%,
+            #cdb072 0 40%, #43310f 64%, rgba(0, 0, 0, 0.9) 80%, transparent 100%),
+        radial-gradient(circle 0.16rem at calc(100% - 0.42rem) 50%,
+            #cdb072 0 40%, #43310f 64%, rgba(0, 0, 0, 0.9) 80%, transparent 100%);
+}
+
+/* 内页：压凹的一块皮面 + 一圈装订缝线 ------------------------------------ */
+.panel-affinity > .frame-inner,
+.panel-player > .frame-inner {
+    padding: 0.62rem 0.6rem 0.66rem;
+    border: 0.08rem dashed rgba(143, 106, 36, 0.34);
+    border-radius: 0.42rem;
+    background-color: #291b10;
+    background-image:
+        linear-gradient(170deg, rgba(255, 226, 180, 0.05), transparent 50%),
+        radial-gradient(ellipse 90% 70% at 50% 0%, rgba(0, 0, 0, 0.52), transparent 74%);
+    color: var(--c-text-onDark);
+    box-shadow:
+        inset 0 0 2.4rem rgba(0, 0, 0, 0.50),
+        inset 0 0.18rem 0.45rem rgba(0, 0, 0, 0.40),
+        inset 0 -0.1rem 0 rgba(255, 222, 170, 0.07);
+}
+
+/* 名册列表 --------------------------------------------------------------- */
+.aff-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.34rem;
+    padding: 0.1rem 0.16rem 0.2rem;
+}
+
+.aff-row {
+    position: relative;
+    min-height: 4.5rem;
+    /* ★ 上下内边距 0.52/0.55 → 0.36/0.38：名字提到 17px 后每行高约 +6px，
+       六行就是 +36px，而好感面板的高度是固定的（不滚动），
+       不把这部分让出来，最后一行会被面板底边切掉。 */
+    padding: 0.36rem 0.55rem 0.38rem 3.55rem;
+    border-radius: 0.34rem;
+    background: linear-gradient(170deg, rgba(255, 224, 176, 0.055), rgba(0, 0, 0, 0.24));
+    box-shadow:
+        inset 0 0 0 0.06rem rgba(143, 106, 36, 0.2),
+        0 0.12rem 0.32rem rgba(0, 0, 0, 0.5);
+    cursor: pointer;
+    transition: background 0.18s, box-shadow 0.18s;
+}
+
+.aff-row:hover {
+    background: linear-gradient(170deg, rgba(255, 228, 182, 0.12), rgba(0, 0, 0, 0.16));
+    box-shadow:
+        inset 0 0 0 0.06rem rgba(189, 151, 67, 0.48),
+        0 0.2rem 0.5rem rgba(0, 0, 0, 0.62);
+}
+
+/* 当前正在对话的那一位：铜环 + 一圈外发光 */
+.aff-row.active {
+    background: linear-gradient(170deg, rgba(189, 151, 67, 0.2), rgba(60, 38, 14, 0.36));
+    box-shadow:
+        inset 0 0 0 0.11rem rgba(214, 187, 120, 0.72),
+        0 0 1.3rem rgba(189, 151, 67, 0.3),
+        0 0.2rem 0.6rem rgba(0, 0, 0, 0.62);
+}
+
+/* 铜徽章：一枚"半身剪影"的浮雕小铜章 -------------------------------------
+   画法自下往上叠三层：
+     ① 铜面      径向渐变，左上受光 → 右下入暗，做出圆章的球面
+     ② 肩 / 胸   一枚扁椭圆，剪影色的暗块
+     ③ 头        一枚小圆
+   剪影色固定用最深的墨棕 —— 于是无论铜面多亮，人形永远是"浮雕凹进去"的。
+   --aura 由 actors.css 按 [data-npc] 提供（和舞台上剪影用的是同一个值）。 */
+.aff-row::before {
+    content: "";
+    position: absolute;
+    left: 0.38rem;
+    top: 50%;
+    width: 2.9rem;
+    height: 2.9rem;
+    margin-top: -1.45rem;
+    border-radius: 50%;
+    pointer-events: none;
+    background-image:
+        /* ③ 头 */
+        radial-gradient(circle 0.44rem at 50% 31%,
+            #100a04 0 62%, rgba(16, 10, 4, 0) 68%),
+        /* ② 肩与胸 */
+        radial-gradient(ellipse 0.92rem 0.46rem at 50% 84%,
+            #100a04 0 60%, rgba(16, 10, 4, 0) 66%),
+        /* ① 铜面 */
+        radial-gradient(circle at 34% 26%,
+            #e0c785 0%, #a5812c 30%, #6a4b17 62%, #33220d 86%, #1b1208 100%);
+    box-shadow:
+        0 0 0 0.07rem rgba(143, 106, 36, 0.75),
+        0 0 0 0.18rem rgba(8, 5, 3, 0.92),
+        0 0 1rem -0.1rem var(--aura, rgba(0, 0, 0, 0)),
+        inset 0 0.1rem 0.22rem rgba(255, 238, 198, 0.2),
+        0 0.22rem 0.5rem rgba(0, 0, 0, 0.72);
+}
+
+/* 正在对话的那一位，徽章亮起来 */
+.aff-row.active::before {
+    box-shadow:
+        0 0 0 0.07rem rgba(214, 187, 120, 0.95),
+        0 0 0 0.2rem rgba(8, 5, 3, 0.92),
+        0 0 1.5rem -0.05rem var(--aura, rgba(214, 187, 120, 0.6)),
+        inset 0 0.1rem 0.24rem rgba(255, 246, 214, 0.3),
+        0 0.22rem 0.5rem rgba(0, 0, 0, 0.72);
+}
+
+.aff-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.4rem;
+}
+
+/* 姓名 —— 隶书，像刻在名册上的 */
+.aff-name {
+    font-family: var(--font-title);
+    font-size: var(--fs-body);              /* 17px */
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--c-ink-bright);
+    /* ★ 投影收到 0.04rem：原来是 0.1rem 的模糊，在 12px 的字上
+       就等于给每个笔画裹了一层灰边 —— 这也是"发糊"的来源之一。 */
+    text-shadow: 0 -0.05rem 0.04rem rgba(0, 0, 0, 0.9);
+}
+
+.aff-value {
+    flex: none;
+    font-family: var(--font-doc);
+    font-size: var(--fs-aux);               /* 15px */
+    letter-spacing: 0.04em;
+    color: var(--c-ink-mid);
+    white-space: nowrap;
+}
+
+/* 三档信任标签 —— 这是"关系"的读数，暗底上必须提亮，否则读不出红黄铜
+   ★ 提亮而不是加深：深色压在深皮革上只会更看不清。
+     三档全部往亮的方向提了一档，色相不变，玩家仍能一眼分出红/黄/铜。 */
+.aff-label { font-weight: 700; }
+.aff-label.red    { color: #f0a189; }
+.aff-label.yellow { color: #f0cd6e; }
+.aff-label.bronze { color: #e8cf94; }
+
+/* 信任刻度：一条凹槽 + 两道分档刻线 -------------------------------------- */
+.aff-track {
+    position: relative;
+    height: 0.44rem;
+    margin-top: 0.34rem;
+    border-radius: 0.22rem;
+    overflow: hidden;
+    background: linear-gradient(180deg, #080503, #1b1108);
+    box-shadow:
+        inset 0 0.1rem 0.26rem rgba(0, 0, 0, 0.92),
+        inset 0 -0.04rem 0 rgba(255, 226, 170, 0.07),
+        0 0 0 0.05rem rgba(143, 106, 36, 0.32);
+}
+
+/* 30 / 60 两道刻线 = 好感度三档的分界（与后端 affinity.py 的档位一致） */
+.aff-track::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+        linear-gradient(90deg, transparent 29.5%, rgba(0, 0, 0, 0.88) 29.5% 30.5%, transparent 30.5%),
+        linear-gradient(90deg, transparent 59.5%, rgba(0, 0, 0, 0.88) 59.5% 60.5%, transparent 60.5%);
+}
+
+.aff-fill {
+    height: 100%;
+    border-radius: inherit;
+    transition: width 0.45s ease;
+}
+
+.aff-fill.red {
+    background: linear-gradient(180deg, var(--aff-red-lit), var(--aff-red));
+    box-shadow: inset 0 0.08rem 0 rgba(255, 220, 190, 0.3), 0 0 0.8rem rgba(160, 58, 44, 0.62);
+}
+.aff-fill.yellow {
+    background: linear-gradient(180deg, var(--aff-yellow-lit), var(--aff-yellow));
+    box-shadow: inset 0 0.08rem 0 rgba(255, 236, 190, 0.3), 0 0 0.8rem rgba(193, 159, 58, 0.55);
+}
+.aff-fill.bronze {
+    background: linear-gradient(180deg, var(--aff-bronze-lit), var(--aff-bronze));
+    box-shadow: inset 0 0.08rem 0 rgba(255, 244, 210, 0.35), 0 0 0.9rem rgba(214, 187, 120, 0.6);
+}
+
+
+/* ===========================================================================
+   ③ 左栏下半：玩家落款
+   ===========================================================================
+   ★ 与名册共用上面的皮革底（选择器里是并排写的），这里只补内部排版。
+     两块之间那条 0.6rem 的缝，露出的是 #stage 的暗木底 —— 读起来就是
+     "同一本账册翻过去的下一页"。
+   =========================================================================== */
+.panel-player > .frame-inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.2rem;
+    text-align: center;
+}
+
+.player-name {
+    font-family: var(--font-title);
+    font-size: 1.5rem;
+    font-weight: 400;
+    letter-spacing: 0.22em;
+    text-indent: 0.22em;
+    color: var(--c-bronze-pale);
+    text-shadow:
+        0 0.08rem 0 rgba(0, 0, 0, 0.9),
+        0 0 1.2rem rgba(189, 151, 67, 0.38);
+}
+
+/* 名字底下压一道铜线 —— 落款下面划线的感觉 */
+.player-loc {
+    position: relative;
+    padding-bottom: 0.5rem;
+    font-family: var(--font-doc);
+    font-size: 0.78rem;
+    letter-spacing: 0.14em;
+    text-indent: 0.14em;
+    color: var(--c-text-onDark-faint);
+    opacity: 1;
+}
+.player-loc::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: 7rem;
+    height: 0.07rem;
+    margin-left: -3.5rem;
+    background: linear-gradient(90deg, transparent, rgba(143, 106, 36, 0.75), transparent);
+}
+
+.player-btns {
+    display: flex;
+    gap: 0.5rem;
+    width: 100%;
+    margin-top: 0.55rem;
+}
+.player-btns .btn {
+    flex: 1 1 0;
+    justify-content: center;
+}
+
+
+/* ===========================================================================
+   ④⑤ 右栏：一本书，两页（当前任务 / 线索收集）
+   ===========================================================================
+   .panel-quest 与 .panel-clues 在 layout.css 里是零间隙拼接的
+   （第一页底 y=30.6 = 第二页顶 y=30.6），所以这里只做两件事：
+     · 圆角只给"朝外"的那一侧 —— 上页圆上角、下页圆下角
+     · 左边缘画一条贯穿两页的皮革书脊
+   合起来看就是"一册摊开的书"，而不是"上下两个卡片"。
+   =========================================================================== */
+.panel-quest,
+.panel-clues {
+    border-color: #0a0603;
+    background-color: #30200e;
+    background-image:
+        radial-gradient(circle at 30% 12%, rgba(255, 220, 170, 0.05) 0 0.5%, transparent 0.7%),
+        radial-gradient(circle at 76% 68%, rgba(0, 0, 0, 0.3) 0 0.6%, transparent 0.84%),
+        linear-gradient(160deg, rgba(255, 214, 158, 0.1) 0%, transparent 44%,
+            rgba(0, 0, 0, 0.55) 100%),
+        linear-gradient(168deg, #4c3118, #2e1d0d 54%, #171008);
+    background-size: 4.8rem 4.8rem, 5.6rem 5.6rem, auto, auto;
+}
+
+.panel-quest { border-radius: 1.05rem 1.05rem 0.18rem 0.18rem; }
+.panel-clues { border-radius: 0.18rem 0.18rem 1.05rem 1.05rem; }
+
+/* 书脊：左边缘一条凸起的皮革，带凸棱绳结 --------------------------------- */
+.panel-quest::after,
+.panel-clues::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 0.92rem;
+    pointer-events: none;
+    border-radius: inherit;
+    background-image:
+        /* 凸棱绳结：每 5.6rem 一道 */
+        repeating-linear-gradient(180deg,
+            transparent 0 5.4rem,
+            rgba(214, 187, 120, 0.24) 5.4rem 5.62rem,
+            rgba(0, 0, 0, 0.55) 5.62rem 5.86rem),
+        linear-gradient(90deg, #150c05, #43290f 62%, #2a1a0b);
+    box-shadow:
+        inset -0.14rem 0 0.34rem rgba(0, 0, 0, 0.75),
+        0.1rem 0 0.3rem rgba(0, 0, 0, 0.6);
+}
+
+/* 顶角那坨破损的封蜡（只挂在上页）----------------------------------------
+   画法：一枚暗红的不规则封蜡 + 中间一个凹陷的印记。 */
+.panel-quest::before {
+    content: "";
+    position: absolute;
+    left: 0.55rem;
+    top: -0.42rem;
+    width: 1.65rem;
+    height: 1.5rem;
+    z-index: 3;
+    pointer-events: none;
+    border-radius: 46% 54% 52% 48% / 54% 46% 56% 44%;
+    background-image:
+        /* 中央印记的凹陷 */
+        radial-gradient(circle 0.26rem at 50% 46%, rgba(0, 0, 0, 0.55) 0 46%, transparent 62%),
+        /* 封蜡本体：左上受光 */
+        radial-gradient(circle at 34% 26%, #a8352a 0%, #7a2018 38%, #4a110c 76%, #2a0906 100%);
+    box-shadow:
+        0 0 0 0.05rem rgba(0, 0, 0, 0.85),
+        0 0.3rem 0.6rem rgba(0, 0, 0, 0.75),
+        inset 0 0.1rem 0.2rem rgba(255, 170, 140, 0.22);
+}
+
+/* 书页的内页：真正的纸 ---------------------------------------------------
+   ★ 同一个配方只给"书里的两页"用。台词纸带**不再共用** ——
+     它是一条 58rem 宽的横带，同样的配方铺满整条之后没有书脊阴影去压，
+     它就成了全页最亮的一块白板（比舞台还抢眼），而且一眼看过去就是
+     "网页里的一段白底正文"，跟暗黑桌游的调子完全对不上。
+     台词纸带另有一份压暗过的配方，见下面 .panel-dialogue 那一节。 */
+.panel-quest > .frame-inner,
+.panel-clues > .frame-inner {
+    color: var(--c-text);
+    border: 0.08rem solid rgba(90, 66, 32, 0.5);
+    border-radius: 0.42rem;
+    background-color: var(--c-parch);
+    background-image:
+        /* 污渍与受光 */
+        radial-gradient(ellipse 30% 22% at 18% 10%, rgba(120, 92, 48, 0.16), transparent 72%),
+        radial-gradient(ellipse 24% 18% at 84% 76%, rgba(110, 84, 42, 0.14), transparent 74%),
+        radial-gradient(ellipse 42% 32% at 62% 38%, rgba(255, 246, 220, 0.16), transparent 78%),
+        /* 竖排抄写栏线 */
+        repeating-linear-gradient(90deg,
+            transparent 0 1.55rem, rgba(90, 66, 32, 0.05) 1.55rem 1.6rem),
+        linear-gradient(172deg, #d9c9a2, #c6b48b 46%, #ab9870 100%);
+    box-shadow:
+        inset 0 0 3rem rgba(72, 50, 22, 0.4),
+        inset 0 0.16rem 0.4rem rgba(72, 50, 22, 0.34);
+}
+
+/* 书里的两页要多两样：书脊投在纸上的阴影 + 左边让出的那条白 */
+.panel-quest > .frame-inner,
+.panel-clues > .frame-inner {
+    padding: 0.58rem 0.66rem 0.6rem 1.05rem;
+    background-image:
+        linear-gradient(90deg,
+            rgba(38, 24, 10, 0.55) 0%, rgba(38, 24, 10, 0.18) 1.9rem, transparent 3.8rem),
+        radial-gradient(ellipse 30% 22% at 18% 10%, rgba(120, 92, 48, 0.16), transparent 72%),
+        radial-gradient(ellipse 24% 18% at 84% 76%, rgba(110, 84, 42, 0.14), transparent 74%),
+        radial-gradient(ellipse 42% 32% at 62% 38%, rgba(255, 246, 220, 0.16), transparent 78%),
+        repeating-linear-gradient(90deg,
+            transparent 0 1.55rem, rgba(90, 66, 32, 0.05) 1.55rem 1.6rem),
+        linear-gradient(172deg, #d9c9a2, #c6b48b 46%, #ab9870 100%);
+}
+
+/* ---- 任务页 ---- */
+.quest-body {
+    max-height: 18.3rem;
+    padding: 0.06rem 0.34rem 0.24rem 0.16rem;
+}
+
+.quest-item {
+    padding: 0.44rem 0.2rem 0.5rem;
+    font-family: var(--font-doc);
+}
+.quest-item + .quest-item {
+    border-top: 0.07rem dashed rgba(90, 66, 32, 0.4);
+}
+
+.quest-title {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-family: var(--font-title);
+    font-size: 0.92rem;
+    font-weight: 400;
+    letter-spacing: 0.06em;
+    color: #4a2f12;
+    text-shadow: 0 0.05rem 0 rgba(255, 246, 220, 0.5);
+}
+.quest-item--main .quest-title { color: #6d2f10; }
+.quest-item--side .quest-title { color: #2c4a37; }
+
+.quest-progress {
+    flex: none;
+    font-family: var(--font-doc);
+    font-size: 0.78rem;
+    letter-spacing: 0.05em;
+    color: var(--c-text-faint);
+}
+
+.quest-objectives {
+    margin: 0.3rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+.quest-objectives li {
+    position: relative;
+    padding: 0.15rem 0 0.15rem 1.55rem;
+    font-size: var(--fs-desc);              /* 16px */
+    line-height: 1.6;
+    color: var(--c-text-soft);
+}
+
+/* 手绘的小方格 —— 勾选后盖上朱印 */
+.quest-objectives li::before {
+    content: "";
+    position: absolute;
+    left: 0.18rem;
+    top: 0.44rem;
+    width: 0.78rem;
+    height: 0.78rem;
+    border: 0.09rem solid rgba(74, 47, 18, 0.7);
+    border-radius: 0.1rem;
+    box-shadow: inset 0 0 0.2rem rgba(74, 47, 18, 0.25);
+}
+.quest-objectives li.done {
+    color: var(--c-text-faint);
+    text-decoration: line-through;
+    text-decoration-color: rgba(120, 92, 48, 0.55);
+}
+.quest-objectives li.done::before {
+    content: "✓";
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.6rem;
+    line-height: 1;
+    color: #f2e6c8;
+    background: linear-gradient(160deg, #9a3a2c, #621a12);
+    border-color: #3d0d08;
+    box-shadow: 0 0 0.24rem rgba(120, 40, 30, 0.5);
+}
+
+/* ---- 线索页 ---- */
+.clue-progress {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin: 0 0 0.42rem;
+    padding: 0 0.3rem 0.3rem 0.2rem;
+    font-family: var(--font-doc);
+    font-size: 0.78rem;
+    letter-spacing: 0.1em;
+    color: #5a3f1c;
+    border-bottom: 0.07rem solid rgba(90, 66, 32, 0.4);
+}
+.clue-progress .key-count {
+    font-family: var(--font-title);
+    font-size: 0.9rem;
+    color: #6d2f10;
+    letter-spacing: 0.08em;
+}
+
+.clue-list {
+    max-height: 16.6rem;
+    padding: 0.06rem 0.34rem 0.24rem 0.16rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.34rem;
+}
+
+.clue-item {
+    position: relative;
+    padding: 0.34rem 0.42rem 0.4rem 0.8rem;
+    font-size: var(--fs-aux);               /* 15px */
+    line-height: 1.66;
+    color: var(--c-text);
+    border-left: 0.15rem solid rgba(90, 66, 32, 0.55);
+    background: linear-gradient(90deg, rgba(255, 246, 220, 0.28), rgba(255, 246, 220, 0));
+}
+
+/* 线索正文：与标题同号，靠**颜色深浅**拉开层级，不再靠字号
+   （需求把线索统一到 15px，再分字号就会出现"两档看着一样大"的糊层级） */
+.clue-item .clue-text {
+    margin-top: 0.16rem;
+    font-size: var(--fs-aux);
+    line-height: 1.7;
+    color: var(--c-text-soft);
+}
+
+.clue-item.key { border-left-color: #8f3226; }
+.clue-item.key::before {
+    content: "★";
+    position: absolute;
+    left: -0.62rem;
+    top: 0.24rem;
+    font-size: 0.6rem;
+    color: #a03a2c;
+    text-shadow: 0 0 0.3rem rgba(160, 58, 44, 0.6);
+}
+
+.clue-item.locked {
+    color: var(--c-text-faint);
+    border-left-color: rgba(90, 66, 32, 0.3);
+    background: none;
+    letter-spacing: 0.16em;
+    font-style: italic;
+}
+
+/* 新解锁的线索闪一下铜光 */
+.clue-item.fresh { animation: clue-flash 1.7s ease-out 2; }
+
+@keyframes clue-flash {
+    0%   { background-color: rgba(202, 158, 66, 0.5); }
+    100% { background-color: rgba(202, 158, 66, 0); }
+}
+
+
+/* ===========================================================================
+   ⑥ 中下：台词纸带（撕裂的卷轴横幅）
+   ===========================================================================
+   纸的配方和古书两页共用（见 ④⑤），这里只加"卷轴"的两件事：
+     · 上下边缘的毛边   · 两端的卷边
+   =========================================================================== */
+.panel-dialogue {
+    padding: 0.5rem;
+    border-radius: 0.35rem;
+    background-color: #3c2612;
+    background-image:
+        repeating-linear-gradient(91deg,
+            rgba(0, 0, 0, 0.26) 0 0.07rem, transparent 0.07rem 0.8rem),
+        linear-gradient(180deg, rgba(255, 226, 172, 0.12) 0%, transparent 40%,
+            rgba(0, 0, 0, 0.5) 100%),
+        linear-gradient(168deg, #51351b, #31200e 58%, #1b1208);
+    box-shadow:
+        0 1rem 2.2rem rgba(0, 0, 0, 0.8),
+        0 0.35rem 0.8rem rgba(0, 0, 0, 0.6),
+        inset 0 0.14rem 0 rgba(255, 234, 190, 0.2),
+        inset 0 -0.16rem 0.3rem rgba(0, 0, 0, 0.65);
+}
+
+/* 两端卷边：一深一浅两道竖渐变，把纸"卷"起来 */
+.panel-dialogue::before,
+.panel-dialogue::after {
+    content: "";
+    position: absolute;
+    top: 0.3rem;
+    bottom: 0.3rem;
+    width: 1.5rem;
+    z-index: 3;
+    pointer-events: none;
+}
+.panel-dialogue::before {
+    left: 0.3rem;
+    border-radius: 0.34rem 0 0 0.34rem;
+    background: linear-gradient(90deg,
+        rgba(60, 40, 18, 0.78) 0%, rgba(60, 40, 18, 0.3) 42%, transparent 100%);
+}
+.panel-dialogue::after {
+    right: 0.3rem;
+    border-radius: 0 0.34rem 0.34rem 0;
+    background: linear-gradient(270deg,
+        rgba(60, 40, 18, 0.78) 0%, rgba(60, 40, 18, 0.3) 42%, transparent 100%);
+}
+
+/* 台词纸带的内页：一条被舞台灯光扫到的旧纸卷 ---------------------------
+   ★★ 这里曾经"整体降三成明度"，是个明确的错误，改回来是这个文件的重点：
+     纸带里所有的字（.dlg-speaker 的暗红、.dlg-line 的深棕、.outcome 五档深墨、
+     .dlg-empty、.dlg-line.sys）**全部是给亮纸面调的深墨**。把纸压暗了三成，
+     墨却一个都没动，于是深墨压深棕，正文实测只剩 1.05:1 —— 也就是"看不见"。
+     旁边的古书页用同一批墨色、同样的字号却清清楚楚，唯一区别就是它没被压暗。
+
+     所以这里的规矩是：**纸面亮度不许再往下压**。
+     要营造"灯从中间压下来"，靠提高两端的卷边暗、放大中间那团受光，
+     而不是把整条纸一起调暗 —— 后者牺牲的是全部正文的可读性。
+     （正文最暗处 5.6:1、受光处 7.8:1，两端卷边处仍在 4.5:1 以上。） */
+.panel-dialogue > .frame-inner {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: 0;
+    border: 0.08rem solid rgba(58, 40, 18, 0.62);
+    border-radius: 0.3rem;
+    color: var(--c-text);
+    background-color: #ab9469;
+    background-image:
+        radial-gradient(ellipse 44% 66% at 36% 22%, rgba(255, 244, 214, 0.34), transparent 78%),
+        linear-gradient(90deg,
+            rgba(22, 14, 6, 0.42) 0%, rgba(22, 14, 6, 0.12) 3.6rem, transparent 7.5rem,
+            transparent calc(100% - 7.5rem), rgba(22, 14, 6, 0.12) calc(100% - 3.6rem),
+            rgba(22, 14, 6, 0.42) 100%),
+        radial-gradient(ellipse 30% 44% at 16% 10%, rgba(88, 66, 34, 0.16), transparent 74%),
+        radial-gradient(ellipse 24% 38% at 86% 78%, rgba(80, 58, 30, 0.14), transparent 76%),
+        repeating-linear-gradient(90deg,
+            transparent 0 1.55rem, rgba(46, 32, 14, 0.07) 1.55rem 1.6rem),
+        linear-gradient(172deg, #cbb68d 0%, #b8a179 46%, #968053 100%);
+    box-shadow:
+        inset 0 0 3.4rem rgba(38, 25, 10, 0.34),
+        inset 0 0.18rem 0.5rem rgba(38, 25, 10, 0.26),
+        inset 0 -0.16rem 0.4rem rgba(38, 25, 10, 0.24);
+}
+
+/* 纸的上下毛边：用一圈细小的圆点啃掉纸边 */
+.panel-dialogue > .frame-inner::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -0.1rem;
+    height: 0.2rem;
+    pointer-events: none;
+    background-image: radial-gradient(circle 0.11rem at 50% 50%,
+        rgba(12, 8, 4, 0.75) 0 60%, transparent 70%);
+    background-size: 0.44rem 0.2rem;
+    background-repeat: repeat-x;
+}
+
+/* 抬头：谁在说话 --------------------------------------------------------- */
+.dlg-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.8rem;
+    padding: 0.34rem 1.5rem 0.3rem;
+    border-bottom: 0.07rem solid rgba(90, 66, 32, 0.42);
+    background: linear-gradient(180deg, rgba(74, 48, 20, 0.16), transparent);
+}
+
+.dlg-speaker {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    font-family: var(--font-title);
+    font-size: var(--fs-btn);               /* 18px */
+    font-weight: 700;                       /* 需求：NPC 名字行加粗 */
+    letter-spacing: 0.14em;
+    /* 原来 #5a230a 压在纸带的中间调上只有 4.3:1 —— 18px 算不上大字，
+       门槛是 4.5:1，刚好卡在线上。沉一档到 #4a1c07 后 ≈ 4.9:1 起步。 */
+    color: #4a1c07;
+    /* 0.05rem ≈ 0.65px，只是把字从纸面"抬起来"的一线硬边，不是外发光 */
+    text-shadow: 0 0.05rem 0 rgba(255, 246, 220, 0.55);
+}
+
+/* 说话人旁边的小字（头衔 / 状态）
+   ★ 原来是 0.78rem(10px) —— 贴着 18px 的行，一小一大既不像注脚也不像正文，
+     看着像没对齐的碎屑。统一提到 15px，靠颜色和字体区分层级。 */
+.dlg-title {
+    font-family: var(--font-doc);
+    font-size: var(--fs-aux);               /* 15px */
+    letter-spacing: 0.08em;
+    color: var(--c-text-soft);
+}
+
+.dlg-status {
+    flex: none;
+    font-family: var(--font-doc);
+    font-size: var(--fs-aux);               /* 15px */
+    letter-spacing: 0.08em;
+    color: var(--c-text-soft);
+}
+.dlg-status.dots { animation: dlg-dots 1.2s ease-in-out infinite; }
+
+@keyframes dlg-dots {
+    0%   { opacity: 0.3; }
+    50%  { opacity: 1; }
+    100% { opacity: 0.3; }
+}
+
+/* 正文 ------------------------------------------------------------------- */
+.dlg-body {
+    flex: 1;
+    padding: 0.5rem 1.6rem 0.66rem;
+    font-family: var(--font-body);
+    /* 对话正文 = 全页读得最多的一行字。
+       17px 是需求给的下限里最大的一档正文；行高 1.6 是需求点名的数值，
+       中文衬线在这个比例上最舒服（1.76 会把纸带撑得过高，可见行数变少）。
+       ★ 深褐色用 #3a2410 而不是 --c-text(#2f2113)：纸面本身偏棕，
+         13px 下纯深棕会显得发乌，稍带一点红调反而更清楚。 */
+    font-size: var(--fs-body);              /* 17px */
+    line-height: 1.6;
+    color: #3a2410;
+}
+
+.dlg-line { margin: 0 0 0.42rem; }
+.dlg-line:last-child { margin-bottom: 0; }
+
+.dlg-line .who {
+    font-family: var(--font-title);
+    font-size: var(--fs-body);              /* 17px，与正文同级 */
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    margin-right: 0.36rem;
+}
+
+/* 玩家说的话：稍浅、缩进一点，和 NPC 的话区分开 */
+.dlg-line.player {
+    padding-left: 0.9rem;
+    color: #3f2c14;
+}
+.dlg-line.player .who { color: #4f340e; }   /* 原 #6d4a1c 只有 2.7:1，比正文还淡，本末倒置 */
+
+/* NPC 说的话：正文色，左侧一道淡淡的引线 */
+.dlg-line.npc {
+    padding-left: 0.9rem;
+    border-left: 0.12rem solid rgba(143, 106, 36, 0.45);
+}
+.dlg-line.npc .who {
+    color: #4a1c07;                         /* 同说话人行，一起沉一档 */
+    text-shadow: 0 0.05rem 0 rgba(255, 246, 214, 0.34);
+}
+
+/* 系统提示：判定结果 / 场景切换 / 线索解锁
+   ★ 原来用 --c-text-faint(#6f5a3d) —— 那是给"亮纸面"的辅助小字色。
+     纸压暗之后它只剩 2.4:1，几乎看不见。改成深一档的墨色，
+     再补一道极淡的下缘透光，像是被笔压在纸里。 */
+.dlg-line.sys {
+    font-family: var(--font-doc);
+    font-size: var(--fs-aux);               /* 15px */
+    letter-spacing: 0.05em;
+    color: var(--c-text-soft);
+    text-shadow: 0 0.05rem 0 rgba(255, 246, 214, 0.36);
+    text-align: center;
+}
+
+.dlg-empty {
+    padding: 0.7rem 0.6rem;
+    font-family: var(--font-doc);
+    font-size: var(--fs-aux);               /* 15px */
+    letter-spacing: 0.06em;
+    text-align: center;
+    color: var(--c-text-soft);
+    text-shadow: 0 0.05rem 0 rgba(255, 246, 214, 0.34);
+}
+
+/* 判定五档 ----------------------------------------------------------------
+   ★ 这五个色原是给"亮纸面"调的中明度色（#8a6410 / #5d6f33 …）。
+     台词纸带压暗之后，纸的中间调落到 #9c8560 一带，同一批色只剩
+     1.4~2.8:1 —— 尤其 success(#2c4a37) 和 critical_fail(#8f2a1c)，
+     在纸带下半段基本看不见。
+     改法：全部下沉到"深墨 + 保留色相"的一档（都是墨，不是纯黑），
+     再统一补一道米黄托底重影 —— 纸面的排字是"压"进纤维里的，
+     字脚有一线透光，本来就该这样，顺带把深墨和褐纸分开。
+     两个大成功/大失败不再用彩色辉光：辉光是往四周发亮，
+     在褐纸上等于给深字加了个糊掉的边。 */
+.outcome { font-family: var(--font-title); letter-spacing: 0.06em; }
+.outcome.critical_success { color: #5c4004; }   /* 暗金 */
+.outcome.great_success    { color: #3d5220; }   /* 沉橄榄 */
+.outcome.success          { color: #1e3a2a; }   /* 墨绿 */
+.outcome.fail             { color: #5a2c0c; }   /* 焦褐 */
+.outcome.critical_fail    { color: #6b1a10; }   /* 凝血 */
+.outcome.critical_success,
+.outcome.critical_fail    { text-shadow: 0 0.06rem 0 rgba(255, 248, 220, 0.5); }
+
+
+/* ===========================================================================
+   ⑦ 最底部：行动台（金属战术盘 + 圆形符文徽章）
+   ===========================================================================
+   结构：
+     .panel-actions.frame-wood
+       └ .frame-inner
+           ├ .act-input-row   ← 旧账本横线 + 笔尖 + ［行动］
+           └ #act-quick.act-quick
+               └ 5 × .btn[data-action]  ← 圆形古铜徽章，JS 只认 .btn 与 data-action
+   =========================================================================== */
+.panel-actions {
+    padding: 0.5rem;
+    border-radius: 0.35rem;
+    background-color: #26201b;
+    background-image:
+        /* 锈迹斑块 */
+        radial-gradient(ellipse 30% 40% at 14% 24%, rgba(184, 80, 26, 0.14), transparent 72%),
+        radial-gradient(ellipse 26% 34% at 78% 70%, rgba(53, 69, 78, 0.16), transparent 74%),
+        /* 拉丝金属 */
+        repeating-linear-gradient(90deg,
+            rgba(0, 0, 0, 0.24) 0 0.06rem, rgba(255, 240, 214, 0.035) 0.06rem 0.18rem,
+            transparent 0.18rem 0.5rem),
+        linear-gradient(172deg, #5a544d, #352f29 56%, #1b1714);
+    box-shadow:
+        0 1rem 2.2rem rgba(0, 0, 0, 0.8),
+        0 0.35rem 0.8rem rgba(0, 0, 0, 0.6),
+        inset 0 0.14rem 0 rgba(255, 240, 214, 0.16),
+        inset 0 -0.16rem 0.3rem rgba(0, 0, 0, 0.68);
+}
+
+.panel-actions::before {
+    content: "";
+    position: absolute;
+    inset: 0.2rem;
+    border-radius: 0.28rem;
+    pointer-events: none;
+    border: 0.07rem solid rgba(214, 187, 120, 0.22);
+    box-shadow:
+        inset 0 0 0 0.06rem rgba(0, 0, 0, 0.7),
+        inset 0 0 2.6rem rgba(0, 0, 0, 0.55);
+}
+
+/* ★ 这块是全页唯一"零余量"的容器：.frame-inner 高 7.591rem（760px 屏上 98.7px），
+   而里面三段之和必须 ≤ 它。改这段里任何一个 rem 数字之前，先按下面这条式子重算一遍：
+      padding(0.24 + 0.24) + 输入行(高者=行动按钮 2.19) + .act-quick margin-top(0.22)
+      + 徽章按钮(4.40) = 7.29rem ≤ 7.591rem  →  余 0.30rem(≈4px)
+   字号按需求放大后这四段都必须同步收紧，不然底下的 5 枚徽章会被切掉半截。 */
+.panel-actions > .frame-inner {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: 0.24rem 0.7rem 0.24rem;
+    border: none;
+    border-radius: 0.24rem;
+    background: none;
+    box-shadow: none;
+    color: var(--c-text-onDark);
+}
+
+/* ---- 输入行：旧账本的一条横线 ------------------------------------------ */
+.act-input-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+/* 笔尖：一枚菱形的铜刻小笔头，压在横线的左端 */
+.act-input-row::before {
+    content: "";
+    position: absolute;
+    left: 0.2rem;
+    top: 50%;
+    width: 0.4rem;
+    height: 0.4rem;
+    margin-top: -0.32rem;
+    transform: rotate(45deg);
+    pointer-events: none;
+    z-index: 2;
+    border-radius: 0 0.05rem 0.05rem 0.05rem;
+    background: linear-gradient(135deg, #e8d4a0, #8f6a24 58%, #2c1d0a);
+    box-shadow: 0 0 0.45rem rgba(189, 151, 67, 0.55);
+}
+
+.act-input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.28rem 0.8rem 0.28rem 1.05rem;
+    font-family: var(--font-doc);
+    font-size: var(--fs-desc);              /* 16px */
+    line-height: 1.15;                      /* 显式钉死，别依赖 normal —— 它随字体变 */
+    letter-spacing: 0.05em;
+    color: var(--c-parch-lit);
+    background-color: rgba(0, 0, 0, 0.42);
+    background-image:
+        /* 账本横线 */
+        repeating-linear-gradient(0deg,
+            transparent 0 1.5rem, rgba(143, 106, 36, 0.24) 1.5rem 1.56rem),
+        linear-gradient(180deg, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.24));
+    border: none;
+    border-bottom: 0.09rem solid rgba(143, 106, 36, 0.5);
+    border-radius: 0.12rem 0.12rem 0 0;
+    box-shadow: inset 0 0.2rem 0.5rem rgba(0, 0, 0, 0.65);
+    outline: none;
+    transition: box-shadow 0.2s, border-color 0.2s;
+}
+.act-input::placeholder {
+    /* 原来 0.4 透明度 —— 压在 rgba(0,0,0,0.42) 的输入框底上只剩 1.8:1，
+       那句"例如：我试着说服他放我出北门"是玩家唯一的操作提示，不能看不见。
+       现在 0.92 且底色更亮一档：合成后 ≈ #d3c19f 压 #1a150f ≈ 9:1。
+       斜体只保留给提示，玩家自己敲进去的字仍是正体。 */
+    color: rgba(224, 209, 175, 0.92);
+    font-style: italic;
+    letter-spacing: 0.02em;
+}
+.act-input:focus {
+    border-bottom-color: var(--c-bronze-lit);
+    box-shadow:
+        inset 0 0.2rem 0.5rem rgba(0, 0, 0, 0.65),
+        0 0 1.3rem rgba(189, 151, 67, 0.26);
+}
+.act-input:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* ［行动］按钮：18px 加粗金字（见 theme.css 的 .btn--primary）。
+   padding 从 0.42rem 收到 0.2rem —— 字号大了，纵向必须还回去，
+   否则输入行会顶高 5px，把下面那排徽章挤出面板。 */
+.act-input-row .btn {
+    flex: none;
+    padding: 0.2rem 1.25rem;
+    font-size: var(--fs-btn);               /* 18px */
+    font-weight: 700;
+    line-height: 1.15;
+}
+
+/* ---- 五枚圆形符文徽章 --------------------------------------------------
+   ★ 这是这一版的"招牌控件"。画法：
+       ::before  绝对定位的圆盘 —— 铜面 + 内圈刻线；它是唯一"在流外"的装饰
+       ::after   绝对定位、压在圆盘正中的**符文刻字**（隶书单字）
+       按钮的文字本身（打探情报 / 说服 …）走正常流，落在圆盘下方
+     三块各占各的位置，所以圆盘和标签不会互相挤。
+   ------------------------------------------------------------------------- */
+.act-quick {
+    display: flex;
+    flex: 1;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 0.22rem;
+}
+
+/* ★ 高度 4.40rem 是"圆盘 2.60 + 一行 18px 标签 1.59"倒推出来的，
+   只剩 0.21rem(≈2.7px) 余量。三者任一动，另外两个都得跟着动，
+   否则标签会顶到圆盘下缘上（圆盘最低点正好落在文字正中）。 */
+.act-quick .btn {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    height: 4.4rem;
+    padding: 0 0.2rem;
+    background: none;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    font-family: var(--font-title);
+    font-size: var(--fs-btn);               /* 18px */
+    font-weight: 700;                       /* 需求：加粗 */
+    line-height: 1.15;
+    letter-spacing: 0.1em;
+    text-indent: 0.1em;
+    white-space: nowrap;
+    /* 需求：金色。--c-bronze-pale(#d6bb78) 在 #d6bb78 → #e9d190 提亮半档，
+       压在 #352f29~#1b1714 的金属板上 ≈ 10~12:1，是这一排里最清楚的一行字。 */
+    color: #e9d190;
+    /* 0.12rem(≈1.6px) 的短投影，只把字从金属面上"垫"起来，不产生光晕 */
+    text-shadow: 0 0.07rem 0.1rem rgba(0, 0, 0, 0.9);
+    transition: color 0.18s;
+}
+.act-quick .btn .ico { display: none; }   /* 原来的符号位让给 ::after 的刻字 */
+
+/* 圆盘 */
+.act-quick .btn::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 0;
+    /* 圆盘从 3.15rem 收到 2.60rem（41px → 33.8px）：
+       标签字号 0.8rem→18px 之后，原来的大盘会把标签顶出按钮外。 */
+    width: 2.6rem;
+    height: 2.6rem;
+    margin-left: -1.3rem;
+    border-radius: 50%;
+    background-image:
+        /* 内圈刻线 */
+        radial-gradient(circle at 50% 50%,
+            transparent 0 56%, rgba(255, 238, 198, 0.16) 57.5% 60%, transparent 62%),
+        radial-gradient(circle at 50% 50%,
+            transparent 0 43%, rgba(0, 0, 0, 0.5) 44% 47%, transparent 48.5%),
+        /* 铜面：左上受光 */
+        radial-gradient(circle at 34% 26%,
+            #e0c785 0%, #ab8730 28%, #6d4d18 60%, #38260d 84%, #1d1408 100%);
+    box-shadow:
+        0 0 0 0.07rem rgba(20, 13, 6, 0.95),
+        0 0 0 0.16rem rgba(143, 106, 36, 0.55),
+        inset 0 0.12rem 0.24rem rgba(255, 244, 208, 0.28),
+        inset 0 -0.16rem 0.3rem rgba(0, 0, 0, 0.6),
+        0 0.35rem 0.7rem rgba(0, 0, 0, 0.75);
+    transition: box-shadow 0.18s;
+}
+
+/* 符文刻字：压在圆盘正中的隶书单字 */
+.act-quick .btn::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 2.6rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    font-family: var(--font-title);
+    font-size: 0.95rem;                     /* 盘小了，符文跟着收，否则挤满盘面 */
+    font-weight: 400;
+    letter-spacing: 0;
+    text-indent: 0;
+    color: #2a1c09;
+    text-shadow:
+        0 0.07rem 0 rgba(255, 240, 200, 0.28),
+        0 -0.05rem 0.06rem rgba(0, 0, 0, 0.5);
+}
+.act-quick .btn[data-action="inquire"]::after     { content: "探"; }
+.act-quick .btn[data-action="persuade"]::after    { content: "言"; }
+.act-quick .btn[data-action="investigate"]::after { content: "察"; }
+.act-quick .btn[data-action="trade"]::after       { content: "易"; }
+.act-quick .btn[data-action="leave"]::after       { content: "归"; }
+
+/* 悬停：铜盘亮起来，并且往外透一圈暖光 */
+.act-quick .btn:hover:not(:disabled) { color: #fdf0cc; }
+.act-quick .btn:hover:not(:disabled)::before {
+    box-shadow:
+        0 0 0 0.07rem rgba(20, 13, 6, 0.95),
+        0 0 0 0.16rem rgba(214, 187, 120, 0.85),
+        inset 0 0.12rem 0.3rem rgba(255, 250, 224, 0.42),
+        inset 0 -0.16rem 0.3rem rgba(0, 0, 0, 0.5),
+        0 0 1.6rem rgba(214, 160, 60, 0.55),
+        0 0.35rem 0.7rem rgba(0, 0, 0, 0.75);
+}
+
+/* 按下：整枚徽章陷进金属板 */
+.act-quick .btn:active:not(:disabled) { transform: none; }
+.act-quick .btn:active:not(:disabled)::before {
+    box-shadow:
+        0 0 0 0.07rem rgba(20, 13, 6, 0.95),
+        0 0 0 0.16rem rgba(143, 106, 36, 0.6),
+        inset 0 0.2rem 0.4rem rgba(0, 0, 0, 0.7),
+        0 0.1rem 0.3rem rgba(0, 0, 0, 0.7);
+}
+
+.act-quick .btn:disabled {
+    cursor: not-allowed;
+    filter: grayscale(0.8) brightness(0.5);
+}
+
+/* 「离开」是一枚暗红蜡封，不是铜章 —— 语义上就该不一样 */
+.act-quick .btn--leave { color: #d9a08c; }
+.act-quick .btn--leave::before {
+    background-image:
+        radial-gradient(circle at 50% 50%,
+            transparent 0 56%, rgba(255, 200, 180, 0.14) 57.5% 60%, transparent 62%),
+        radial-gradient(circle 0.5rem at 50% 46%, rgba(0, 0, 0, 0.42) 0 52%, transparent 66%),
+        radial-gradient(circle at 34% 26%, #a8382a 0%, #7a2018 40%, #46100b 78%, #260806 100%);
+}
+.act-quick .btn--leave::after { color: #f0cdb8; text-shadow: 0 0.07rem 0 rgba(0, 0, 0, 0.7); }
+.act-quick .btn--leave:hover:not(:disabled)::before {
+    box-shadow:
+        0 0 0 0.07rem rgba(20, 13, 6, 0.95),
+        0 0 0 0.16rem rgba(190, 90, 70, 0.8),
+        inset 0 0.12rem 0.3rem rgba(255, 200, 180, 0.3),
+        0 0 1.6rem rgba(190, 70, 50, 0.55),
+        0 0.35rem 0.7rem rgba(0, 0, 0, 0.75);
+}
+
+
+/* ===========================================================================
+   ⑧ 覆盖层与小镇地图
+   ===========================================================================
+   ★ 地图不是表格，是**一张摊在桌上的手绘小镇卷轴**：
+       #map-grid  = 卷轴纸（等高线 + 河流 + 城墙 + 罗盘）
+       .map-card  = 钉在纸上的地点标记，用 [data-scene] 定坐标
+   用属性而不是 :nth-child 定位 —— 地点顺序由后端的 scenes.json 决定，
+   靠序号定位的话，改一下配置整个地图就散了。
+
+   ★ 详情（副标题 / 在场人物 / 解锁提示）默认收起来，悬停时展开。
+     max-height 从 0 过渡到定值是可以动画的（auto 不行），所以写死具体值。
+     纯 CSS —— 不需要动 ui.js 里的 renderMap。
+   =========================================================================== */
+.overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 80;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    visibility: hidden;
+    background:
+        radial-gradient(ellipse 68% 70% at 50% 50%, rgba(6, 4, 3, 0.84), rgba(6, 4, 3, 0.97));
+    backdrop-filter: blur(0.18rem);
+    transition: opacity 0.26s ease, visibility 0.26s;
+}
+.overlay.show {
+    opacity: 1;
+    visibility: visible;
+}
+
+.map-panel {
+    width: 74rem;
+    max-height: 48rem;
+    padding: 0.55rem;
+    border-radius: 0.8rem;
+    background-color: #30200e;
+    background-image:
+        linear-gradient(160deg, rgba(255, 214, 158, 0.1) 0%, transparent 44%,
+            rgba(0, 0, 0, 0.55) 100%),
+        linear-gradient(168deg, #4c3118, #2e1d0d 54%, #171008);
+    box-shadow:
+        0 2.4rem 5rem rgba(0, 0, 0, 0.9),
+        0 0 6rem rgba(0, 0, 0, 0.8),
+        inset 0 0.14rem 0 rgba(255, 234, 190, 0.22);
+    animation: map-in 0.34s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+.map-panel > .frame-inner {
+    border-radius: 0.45rem;
+    background: none;
+    background-color: rgba(10, 6, 3, 0.5);
+    border: 0.08rem solid rgba(143, 106, 36, 0.34);
+    box-shadow: inset 0 0 3rem rgba(0, 0, 0, 0.7);
+}
+
+@keyframes map-in {
+    from { opacity: 0; transform: scale(0.9) translateY(1.6rem); }
+    to   { opacity: 1; transform: none; }
+}
+
+/* ---- 卷轴纸 ------------------------------------------------------------ */
+.map-grid {
+    position: relative;
+    height: 28.5rem;
+    margin: 0 0 0.3rem;
+    border-radius: 0.4rem;
+    background-color: #261a10;
+    background-image:
+        /* 等高线：同心椭圆 —— 手绘地形的通用符号 */
+        repeating-radial-gradient(ellipse 62% 52% at 44% 60%,
+            transparent 0 2.1rem, rgba(143, 106, 36, 0.085) 2.1rem 2.24rem),
+        /* 河流：一条斜切画面的冷色带 */
+        linear-gradient(76deg, transparent 44.6%,
+            rgba(109, 140, 174, 0.17) 45.6% 46.6%, transparent 47.6%),
+        /* 城墙：北门那道弧 */
+        linear-gradient(184deg, transparent 15.4%,
+            rgba(143, 106, 36, 0.14) 15.6% 16%, transparent 16.2%),
+        /* 做旧：四角压暗 */
+        radial-gradient(ellipse 46% 40% at 8% 12%, rgba(0, 0, 0, 0.55), transparent 72%),
+        radial-gradient(ellipse 46% 40% at 92% 90%, rgba(0, 0, 0, 0.5), transparent 72%),
+        linear-gradient(158deg, rgba(255, 222, 170, 0.05), transparent 42%,
+            rgba(0, 0, 0, 0.5));
+    box-shadow:
+        inset 0 0 4rem rgba(0, 0, 0, 0.78),
+        inset 0 0 0 0.14rem rgba(0, 0, 0, 0.85);
+    overflow: hidden;
+}
+
+/* 罗盘：四芒星 + 铜环 */
+.map-grid::before {
+    content: "";
+    position: absolute;
+    right: 1.5rem;
+    bottom: 1.2rem;
+    width: 4.6rem;
+    height: 4.6rem;
+    border-radius: 50%;
+    pointer-events: none;
+    opacity: 0.5;
+    background-image:
+        conic-gradient(from 0deg,
+            rgba(214, 187, 120, 0.85) 0 2.5%, transparent 2.5% 23%,
+            rgba(214, 187, 120, 0.85) 23% 25.5%, transparent 25.5% 48%,
+            rgba(214, 187, 120, 0.85) 48% 50.5%, transparent 50.5% 73%,
+            rgba(214, 187, 120, 0.85) 73% 75.5%, transparent 75.5% 98%,
+            rgba(214, 187, 120, 0.85) 98% 100%),
+        radial-gradient(circle at 50% 50%,
+            transparent 0 58%, rgba(143, 106, 36, 0.4) 59% 63%, transparent 65%),
+        radial-gradient(circle 0.24rem at 50% 50%, rgba(214, 187, 120, 0.6) 0 60%, transparent 75%);
+}
+
+/* ---- 地点标记：按 data-scene 钉在纸上的固定坐标 ------------------------
+   坐标就是"小镇的方位"：广场居中，铁匠铺在西，书房在东，
+   酒馆在广场南边，北门在上方，遗迹在东北角墙外 —— 与场景副标题对得上。 */
+.map-card {
+    --node: #c98b2c;
+    --node-glow: rgba(255, 180, 90, 0.6);
+
+    position: absolute;
+    z-index: 2;
+    width: 13rem;
+    padding: 0.34rem 0.5rem 0.42rem;
+    transform: translateX(-50%);
+    border-radius: 0.3rem;
+    cursor: pointer;
+    text-align: center;
+    background: linear-gradient(170deg, rgba(48, 33, 17, 0.94), rgba(18, 12, 6, 0.97));
+    box-shadow:
+        inset 0 0 0 0.07rem rgba(143, 106, 36, 0.5),
+        0 0.35rem 0.8rem rgba(0, 0, 0, 0.78);
+    transition: box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.map-card[data-scene="tavern"]     { left: 34%; top: 70%; }
+.map-card[data-scene="forge"]      { left: 14%; top: 40%; }
+.map-card[data-scene="study"]      { left: 79%; top: 33%; }
+.map-card[data-scene="plaza"]      { left: 50%; top: 53%; }
+.map-card[data-scene="town_gate"]  { left: 54%; top: 14%; }
+.map-card[data-scene="ruins_gate"] { left: 84%; top: 4%; }
+
+/* 符文节点：标记上方的一颗光点 + 一小段立杆 */
+.map-card::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: -1.5rem;
+    width: 0.9rem;
+    height: 1.5rem;
+    margin-left: -0.45rem;
+    pointer-events: none;
+    background-image:
+        radial-gradient(circle 0.24rem at 50% 0.26rem,
+            #fff0c8 0 32%, var(--node) 56%, rgba(0, 0, 0, 0) 80%),
+        linear-gradient(180deg, rgba(143, 106, 36, 0.7), rgba(143, 106, 36, 0.25));
+    background-repeat: no-repeat, no-repeat;
+    background-size: 0.9rem 0.9rem, 0.08rem 0.9rem;
+    background-position: 0 0, 50% 0.66rem;
+    filter: drop-shadow(0 0 0.5rem var(--node-glow));
+}
+
+.map-card:hover {
+    z-index: 6;
+    background: linear-gradient(170deg, rgba(70, 49, 24, 0.97), rgba(26, 17, 8, 0.98));
+    box-shadow:
+        inset 0 0 0 0.07rem rgba(214, 187, 120, 0.85),
+        0 0 1.6rem var(--node-glow),
+        0 0.5rem 1.1rem rgba(0, 0, 0, 0.8);
+}
+
+/* 当前所在地：朱红火漆 */
+.map-card.current {
+    --node: #c0402f;
+    --node-glow: rgba(220, 80, 60, 0.7);
+    background: linear-gradient(170deg, rgba(88, 32, 24, 0.96), rgba(32, 12, 8, 0.98));
+    box-shadow:
+        inset 0 0 0 0.09rem rgba(224, 140, 110, 0.75),
+        0 0 1.6rem rgba(190, 60, 44, 0.35),
+        0 0.35rem 0.8rem rgba(0, 0, 0, 0.78);
+}
+
+/* 未解锁：褪成灰墨 */
+.map-card.locked {
+    --node: #5b6b76;
+    --node-glow: rgba(90, 110, 130, 0.35);
+    filter: grayscale(0.6) brightness(0.68);
+}
+.map-card.locked:hover { filter: grayscale(0.25) brightness(0.9); }
+
+/* 挂锁：锁梁（半环）+ 锁体 */
+.map-card.locked::after {
+    content: "";
+    position: absolute;
+    right: 0.42rem;
+    top: 0.3rem;
+    width: 0.74rem;
+    height: 0.9rem;
+    pointer-events: none;
+    border-radius: 0 0 0.1rem 0.1rem;
+    background-image:
+        radial-gradient(ellipse 0.24rem 0.26rem at 50% 30%,
+            transparent 0 54%, #9a8659 60% 100%),
+        linear-gradient(180deg, #a89060, #4e3f24);
+    background-repeat: no-repeat, no-repeat;
+    background-size: 0.5rem 0.5rem, 0.74rem 0.52rem;
+    background-position: 50% 0, 0 0.38rem;
+    box-shadow: 0 0 0.3rem rgba(0, 0, 0, 0.85);
+}
+
+/* 地名牌 —— 隶书，像钉在纸上的铜牌 */
+.map-name {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 0.36rem;
+    font-family: var(--font-title);
+    font-size: 0.88rem;
+    font-weight: 400;
+    letter-spacing: 0.12em;
+    text-indent: 0.12em;
+    color: var(--c-bronze-pale);
+    text-shadow: 0 0.06rem 0.12rem rgba(0, 0, 0, 0.95);
+}
+
+.map-here {
+    flex: none;
+    padding: 0.06rem 0.34rem 0.1rem;
+    font-family: var(--font-doc);
+    font-size: 0.72rem;
+    letter-spacing: 0.1em;
+    text-indent: 0.1em;
+    color: #f0d7ac;
+    background: linear-gradient(160deg, #8f3226, #4e1109);
+    border: 0.05rem solid rgba(214, 187, 120, 0.55);
+    border-radius: 0.2rem;
+}
+
+/* ---- 悬停才展开的详情 ------------------------------------------------- */
+.map-sub,
+.map-npcs,
+.map-hint {
+    max-height: 0;
+    opacity: 0;
+    overflow: hidden;
+    transition: max-height 0.24s ease, opacity 0.24s ease, margin-top 0.24s ease;
+}
+
+.map-sub {
+    font-family: var(--font-doc);
+    font-size: 0.76rem;
+    line-height: 1.5;
+    letter-spacing: 0.04em;
+    color: var(--c-parch-deep);
+}
+.map-npcs {
+    font-family: var(--font-body);
+    font-size: 0.68rem;
+    line-height: 1.6;
+    color: var(--c-text-onDark);
+}
+.map-hint {
+    padding-top: 0.26rem;
+    font-family: var(--font-doc);
+    font-size: 0.66rem;
+    line-height: 1.5;
+    font-style: italic;
+    color: #cba66e;
+    border-top: 0.06rem dashed rgba(143, 106, 36, 0.45);
+}
+
+.map-card:hover .map-sub  { max-height: 3rem;   opacity: 1; margin-top: 0.24rem; }
+.map-card:hover .map-npcs { max-height: 3.6rem; opacity: 1; margin-top: 0.32rem; }
+.map-card:hover .map-hint { max-height: 3.6rem; opacity: 1; margin-top: 0.32rem; }
+
+.map-close {
+    display: flex;
+    justify-content: center;
+    padding: 0.3rem 0 0.1rem;
+}
+
+
+/* ===========================================================================
+   ⑨ 结局横幅（羊皮纸）
+   ===========================================================================
+   ★ 全页除了古书两页与台词纸带，就只有这一块纸 —— 所以结局一出来，
+     "纸"这个材质本身就是叙事信号：故事收尾了。
+   =========================================================================== */
+#ending-banner {
+    padding: 1.6rem 2.4rem 1.4rem;
+    border-radius: 0.7rem;
+    border: 0.09rem solid rgba(90, 66, 32, 0.6);
+    background-color: var(--c-parch);
+    background-image:
+        radial-gradient(ellipse 34% 26% at 16% 12%, rgba(120, 92, 48, 0.18), transparent 72%),
+        radial-gradient(ellipse 28% 22% at 86% 80%, rgba(110, 84, 42, 0.16), transparent 74%),
+        linear-gradient(172deg, #d9c9a2, #c6b48b 46%, #a8966d 100%);
+    box-shadow:
+        0 2.4rem 5rem rgba(0, 0, 0, 0.92),
+        0 0 5rem rgba(0, 0, 0, 0.75),
+        inset 0 0 3.4rem rgba(72, 50, 22, 0.42);
+}
+
+.ending-title {
+    font-family: var(--font-scene);
+    font-size: 1.9rem;
+    letter-spacing: 0.3em;
+    text-indent: 0.3em;
+    text-align: center;
+    color: #5a3a10;
+    text-shadow:
+        0 0.08rem 0 rgba(255, 246, 220, 0.6),
+        0 0 1.4rem rgba(173, 134, 38, 0.35);
+}
+
+.ending-text {
+    margin: 0.9rem 0 1.1rem;
+    max-width: 34rem;
+    font-family: var(--font-doc);
+    font-size: 0.9rem;
+    line-height: 1.95;
+    text-align: justify;
+    color: var(--c-text);
+}
+
+.ending-btns {
+    display: flex;
+    justify-content: center;
+    gap: 0.6rem;
+}
+
+
+/* ===========================================================================
+   ⑩ 连接异常提示条
+   ===========================================================================
+   ★★ 修补（2026-10）：这块原来是**坏的**。
+      重设计时只剩「长什么样」，把「什么时候出现」整组规则弄丢了 ——
+      没有 position、没有隐藏态、没有 .show 分支，而 JS 只负责加减 .show。
+      后果：这条提示条从开局起就一直显形，又因为没有 position 掉进普通文档流，
+      被钉在舞台左上角。1600×900 上它很小、容易漏看；到 800×600 上就相当扎眼。
+      （它是 .layer-hud 之外 #stage 的直接子元素，所以不受 HUD 的布局影响。）
+
+      正确行为：默认藏在画面上沿之外、不可点也不可聚焦，
+      只有后端/大模型连不上时才由 JS 加 .show 滑下来。
+   =========================================================================== */
+#conn-banner {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    /* 压在全部面板之上、地图/骰子覆盖层（z 80+）之下 */
+    z-index: 70;
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    max-width: 70rem;
+    padding: 0.55rem 1.1rem;
+    border-radius: 0 0 0.4rem 0.4rem;
+    background: linear-gradient(180deg, rgba(46, 14, 10, 0.97), rgba(24, 8, 6, 0.98));
+    border-bottom: 0.09rem solid rgba(190, 90, 70, 0.5);
+    box-shadow: 0 0.9rem 2rem rgba(0, 0, 0, 0.85);
+    color: #e6c9b8;
+    font-family: var(--font-doc);
+    font-size: 0.82rem;
+    letter-spacing: 0.08em;
+    /* —— 默认收起 —— */
+    transform: translate(-50%, -110%);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    /* visibility 延到淡出结束再生效，否则会"啪"地消失 */
+    transition: transform 0.32s ease, opacity 0.32s ease, visibility 0s linear 0.32s;
+}
+
+#conn-banner.show {
+    transform: translate(-50%, 0);
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: transform 0.32s ease, opacity 0.32s ease, visibility 0s;
+}

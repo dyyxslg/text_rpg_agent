@@ -1,0 +1,822 @@
+/* ===========================================================================
+   theme.css —— 美术总纲：设计变量 / 字体 / 公用材质 / 通用控件
+   ===========================================================================
+   【风格定位】暗黑奇幻·手绘桌游 HUD。
+             参考《暗黑地牢》的剪影叙事与压迫感光影、《永恒之柱》的古书界面，
+             但只取设计语言，不照搬任何一张图。
+
+   这一版和上一版的根本区别在于**面板不再长得一样**：
+     上一版所有面板共用一套「羊皮纸 + 木框」，所以怎么调都还是一个 Demo。
+     这一版 theme.css 只提供**中性的深色底**和一套公用材质零件
+     （古铜徽章 / 铁链 / 铆钉 / 封蜡 / 撕裂纸边），
+     每块面板的具体材质由 panels.css 各自去画 ——
+     账册是账册、古书是古书、卷轴是卷轴。
+
+   这个文件只放四样东西：
+     1) 调色板与尺度变量（:root）
+     2) 全局字体规范与四级字体栈
+     3) 公用材质零件（徽章 / 铆钉 / 封蜡 / 铁链 / 撕裂边）
+     4) 通用控件：金属铭牌按钮、提示条、飘字、滚动条
+
+   【四条硬规矩】（改本文件时别破坏）
+     · 配色只在 深黑 / 暗棕 / 暗红 / 古铜金 / 墨绿 / 米黄旧纸 里取，整体压暗
+     · 文字一律深棕褐，绝不用纯黑；字体一律衬线或书法体，绝不用无衬线
+     · 一切面板都要有「外阴影 + 内阴影」，才有浮在画面上的层次
+     · 一切圆角都往柔和里给，杜绝直角现代矩形
+
+   【为什么尺寸全用 rem？】
+     layout.css 里把「1rem = 舞台宽度的 1/100」写死了（JS 按窗口大小设置
+     html 的字号）。所以这里写 24rem 就等于「舞台宽度的 24%」，
+     整页会像真正的游戏画面一样等比缩放。
+   =========================================================================== */
+
+:root {
+    /* -----------------------------------------------------------------------
+       ① 主色 —— 整体比上一版再压暗一档
+       -----------------------------------------------------------------------
+       留给"火光"去做亮部的头寸更大了，画面才有明暗对比与压迫感。
+       ----------------------------------------------------------------------- */
+    --c-ink: #060403;             /* 最深，用作黑边与投影 */
+    /* ★ 这一档整体上提了一格：原来压在近黑处，面板和"影院黑边"糊成一片，
+       玩家看不出面板的边界，只觉得"整屏发暗"。
+       现在是"点着灯的旧皮革"，比黑边明确亮一档，但仍远低于纸面。 */
+    --c-brown-deep: #1b1108;      /* 暗棕·最深 */
+    --c-brown: #2f2011;           /* 暗棕·主色 */
+    --c-brown-lit: #432c16;       /* 暗棕·受光面 */
+
+    --c-wood: #4a341d;            /* 木料 */
+    --c-wood-lit: #6a4c2b;        /* 木料·受光 */
+    --c-wood-dark: #291a0c;       /* 木料·背光（木框的下缘与内侧） */
+
+    --c-bronze: #8f6a24;          /* 古铜 */
+    --c-bronze-lit: #bd9743;      /* 古铜·高光 */
+    --c-bronze-pale: #d6bb78;     /* 古铜·最亮（标题与描边点亮用） */
+    --c-gold: #ad8626;            /* 古金（标题字） */
+
+    --c-moss: #101d14;            /* 墨绿·最深 */
+    --c-moss-lit: #203528;        /* 墨绿·受光 */
+
+    --c-parch: #cdbb92;           /* 米黄旧纸·主色（比上一版更脏更冷） */
+    --c-parch-dim: #b3a077;       /* 米黄旧纸·暗部 */
+    --c-parch-deep: #94805a;      /* 米黄旧纸·阴影 */
+    --c-parch-lit: #ded0ab;       /* 米黄旧纸·高光 */
+
+    /* ---- 新增：悬疑向的四个点缀色，用量必须极少 ----
+       规矩里说"少量冷蓝月光 / 暗紫雾气"，就是靠这四个值去点，
+       全页加起来它们占的面积不该超过 5%。 */
+    --c-blood: #571a14;           /* 暗红：封蜡、帷幕、危急 */
+    --c-blood-lit: #7e2a20;       /* 暗红·受光 */
+    --c-moon: #6d8cae;            /* 冷蓝月光 */
+    --c-mist: #35454e;            /* 暗青雾气 */
+    --c-ember: #b8501a;           /* 炉火余烬 */
+
+    /* 纸上的字 —— 全是深棕褐，没有任何一处是纯黑。
+       ★ 这三个 token 的语义是"**纸面上的墨**"，只准用在浅色纸面上
+         （古书页、台词纸带、结局横幅、提示条）。
+         上一版的 bug 就是把它们用到了压暗的面板上 —— 深墨压深棕，只剩 1.05:1。
+         暗底上的字一律走下面 --c-text-onDark 那一组。 */
+    --c-text: #26190d;            /* 纸面正文 */
+    /* ★ soft / faint 这两档一起压深了一格。
+       原来它们是按"最亮的那张羊皮纸(#cdbb92)"调的，落在台词纸带这种
+       中间调纸面上只有 2.2~3.4:1 —— 也就是"辅助小字全都发灰看不清"。
+       压深之后：纸带中段 4.3:1、古书页 6.6:1，两级都站得住。 */
+    --c-text-soft: #3d2c16;       /* 纸面·次要文字 */
+    --c-text-faint: #54401f;      /* 纸面·辅助小字 */
+
+    /* 暗底（皮革/金属/木）上的字 —— 米黄骨白系，比上一版提亮一格。
+       --onDark 正文 / -soft 次要 / -faint 辅助小字，三级都要站得住。 */
+    --c-text-onDark: #ece0c2;     /* 暗底·正文 */
+    --c-text-onDark-soft: #c3b18c;/* 暗底·次要文字 */
+    --c-text-onDark-faint: #a8946c;/* 暗底·辅助小字 */
+
+    /* ---- 好感度三档（0-30 红 / 31-60 黄 / 61-100 古铜金）----
+       这三个值必须与后端 src/game/affinity.py 的 AFFINITY_LEVELS 保持一致，
+       JS 拿到的 affinity_color 就是 red / yellow / bronze 这三个键。
+       色值刻意压暗一档：是"旧皮革 / 土黄 / 古铜"，不是交通灯。 */
+    --aff-red: #76261e;
+    --aff-red-lit: #a03a2c;
+    --aff-yellow: #96731d;
+    --aff-yellow-lit: #c19f3a;
+    --aff-bronze: #8f6a24;
+    --aff-bronze-lit: #d6bb78;
+
+    /* ---- 骰子判定五档的颜色 ---- */
+    --out-crit-success: #d6bb78;
+    --out-great: #b8a052;
+    --out-success: #7b8f59;
+    --out-fail: #93662f;
+    --out-crit-fail: #872f22;
+
+    /* -----------------------------------------------------------------------
+       ② 字体 —— 四级书法/衬线栈，全页不允许出现无衬线
+       -----------------------------------------------------------------------
+       ★ 这四套是这一版"看起来像另一个游戏"最省力的杠杆：
+         汉字一旦从通用衬线换成隶书/行楷，年代感立刻就出来了。
+
+       ★★ 实测过（canvas 像素指纹法，因为中日韩字全是全角、量宽度量不出差别）：
+          "LiSu"、"隶书"、"STXingkai"、"KaiTi"、"STKaiti"、
+          "FangSong"、"Noto Serif SC"、"SimSun"、"STSong" 全部可用，且互不相同。
+          坑：**"SimLi" 实测是另一个字体，不是隶书**，必须写 "LiSu"。
+
+       分工：
+         --font-scene  场景大名 —— 华文行楷，全页**唯一**的毛笔焦点，只此一处
+         --font-title  面板铭牌 / 章节标题 / 按钮刻字 —— 隶书，横平竖直、蚕头燕尾
+         --font-doc    古书页正文 —— 仿宋，手抄件的感觉
+         --font-body   对话正文 / 描述 —— Noto Serif SC，长文最耐读
+
+       每个栈末尾都挂 serif 兜底，杜绝任何情况下掉进无衬线。
+       ----------------------------------------------------------------------- */
+    --font-scene: "STXingkai", "华文行楷", "STKaiti", "KaiTi", "SimSun", serif;
+    --font-title: "LiSu", "隶书", "STKaiti", "KaiTi", "STSong", "SimSun", serif;
+    --font-doc:   "FangSong", "仿宋", "STFangsong", "STSong", "SimSun", serif;
+    --font-body:  "Noto Serif SC", "Source Han Serif SC", "Songti SC",
+                  "STSong", "SimSun", "宋体", serif;
+
+    /* 行高：正文刻意给大，避免文字挤成一坨 */
+    --lh-body: 1.9;
+    --lh-tight: 1.55;
+
+    /* -----------------------------------------------------------------------
+       ②b 字号阶梯 —— 全站文字只准从这六档里取
+       -----------------------------------------------------------------------
+       ★★ 写法说明（重要，别改成 2.1538rem 这种数字）：
+          本项目的尺寸全是 rem，而 1rem = 舞台宽度 ÷ 100；在用户那块
+          800×600 的屏上，根字号被下限锁在 13px（见 game.js 的 ROOT_MIN_PX）。
+          所以 **px ÷ 13 = rem**。这里直接用 calc(28 / 13 * 1rem) 写成算式，
+          是为了让"28px"这个需求原样留在代码里 —— 谁都能一眼对上，
+          也不用担心手算小数时抄错一位。
+
+       ★ 层级：28 > 20 > 18 > 17 > 16 > 15，每档都拉开，
+         标题明显大于正文、正文大于辅助小字，不允许出现"两档看着一样大"。
+
+       ★★ 硬性要求：改这里的任何一个数字之前，先回看 game.js 的 ROOT_MIN_PX。
+          那个值变了（比如换一块更大的屏），这六档的实际像素会整体跟着变，
+          这是**设计如此** —— 布局是等比缩放的，字必须跟着一起缩放，
+          否则大屏上会出现"面板变大了、字没变大"的错位。
+       ----------------------------------------------------------------------- */
+    --fs-hero:  calc(28 / 13 * 1rem);   /* 28px  场景大名（全页最大，只有一处） */
+    --fs-plate: calc(20 / 13 * 1rem);   /* 20px  面板标题（好感度/当前任务/线索收集） */
+    --fs-btn:   calc(18 / 13 * 1rem);   /* 18px  对话说话人行 / 底部按钮与徽章 */
+    --fs-body:  calc(17 / 13 * 1rem);   /* 17px  对话正文 / NPC 姓名 */
+    --fs-desc:  calc(16 / 13 * 1rem);   /* 16px  场景简介 / 任务条目 / 输入框与提示 */
+    --fs-aux:   calc(15 / 13 * 1rem);   /* 15px  线索正文 / 好感度档位与数值 */
+
+    /* 暗底上文字的"实心"色 —— 比原来的 --c-text-onDark 更亮一档。
+       原因：这些字压在深皮革/深木上，提高对比度**只能靠提亮**，
+       把颜色加深反而会更看不清（深色压深色是"发糊"的第一来源）。 */
+    --c-ink-bright: #f4ead0;    /* 暗底 · 主角级文字（NPC 姓名、玩家名） */
+    --c-ink-mid:    #d9c9a4;    /* 暗底 · 次级文字（档位、数值、位置） */
+
+    /* -----------------------------------------------------------------------
+       ③ 光影 —— 外阴影 + 内阴影成对出现，是"悬浮感"的全部来源
+       ----------------------------------------------------------------------- */
+    --radius-sm: 0.55rem;
+    --radius: 1.05rem;
+
+    /* 面板：离画面越远的东西投影越大越散。四层叠加才像真的浮起来 */
+    --shadow-panel:
+        0 1.4rem 2.8rem rgba(0, 0, 0, 0.78),
+        0 0.6rem 1.2rem rgba(0, 0, 0, 0.66),
+        0 0.15rem 0.35rem rgba(0, 0, 0, 0.6),
+        inset 0 0.1rem 0 rgba(255, 238, 198, 0.22);
+
+    /* 内阴影：纸被"压进"框里的一圈暗 */
+    --shadow-inset:
+        inset 0 0 3.2rem rgba(108, 78, 38, 0.4),
+        inset 0 0 1.1rem rgba(84, 58, 27, 0.5),
+        inset 0 0.2rem 0.55rem rgba(42, 26, 10, 0.45),
+        inset 0 -0.12rem 0.4rem rgba(255, 246, 214, 0.14);
+
+    --shadow-raised:
+        0 0.5rem 1.2rem rgba(0, 0, 0, 0.66),
+        0 0.1rem 0.3rem rgba(0, 0, 0, 0.55),
+        inset 0 0.1rem 0 rgba(255, 240, 200, 0.3);
+
+    /* 暖金光：悬停点亮按钮、点亮铜饰时统一用它 */
+    --glow-gold: 0 0 1.2rem rgba(214, 187, 120, 0.55);
+    --glow-gold-soft: 0 0 0.8rem rgba(189, 151, 67, 0.4);
+    /* 脚灯 / 炉火那种偏红的暖光 */
+    --glow-ember: 0 0 1.6rem rgba(184, 80, 26, 0.6);
+}
+
+/* ===========================================================================
+   全局重置
+   =========================================================================== */
+* {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    /* ★★ 2026-10 修正：原来是 height:100% + overflow:hidden，即"画面永远压成一屏"。
+       这在 1600×900 的开发机上没问题，但项目要在 800×600 的屏幕上跑 ——
+       那时 html 的 font-size 会被算成 7.6px，正文 7.2px、辅助小字 5.9px，
+       中文衬线在这个尺寸只剩抗锯齿噪点（玩家原话："又小又糊，像马赛克"）。
+
+       现在改成：**字号有下限，装不下就让页面滚**。
+       舞台的最小尺寸在 layout.css 的 #stage 里定（见那里的说明），
+       这里只负责放开滚动。 */
+    background: #050304;            /* 舞台之外的"影院黑边"，比上一版更黑 */
+    color: var(--c-text);
+    /* 关闭连字与字距调整，中文排版更整齐 */
+    font-kerning: normal;
+    text-rendering: optimizeLegibility;
+    /* ★★ 这里必须写 auto（或干脆不写），**绝对不能写 antialiased**。
+       antialiased 会关掉 Windows 的 ClearType 次像素渲染，汉字笔画变细发虚 ——
+       这是整页"字看着糊"的主因，和字号、颜色都无关。
+       在中文字体（隶书/仿宋）这种细笔画上，差别尤其明显。 */
+    -webkit-font-smoothing: auto;
+}
+
+html {
+    /* ★ 整页缩放的"旋钮"。
+       JS 会在窗口尺寸变化时把它改成「舞台宽度 ÷ 100」的像素值，
+       于是全页所有 rem 尺寸都随窗口等比缩放，像真正的游戏画面。
+       这里写 16px 只是 JS 尚未执行时的兜底值。 */
+    font-size: 16px;
+
+    /* ★ 字体总闸：全页只有这一条字体声明，任何元素都不允许自己
+       换回无衬线。子元素想改字体，只能改到上面那四套上去。 */
+    font-family: var(--font-body);
+
+    /* ★★ 滚动容器只能是 html 这一层，**body 绝对不能再写 overflow:auto**。
+       舞台最小 1400px，窗口更窄时它横向溢出。如果 html 和 body 都是滚动容器，
+       横向溢出会被 body 自己吃掉（实测 body 内滚动、documentElement.scrollWidth
+       停在 752），于是右侧那册古书**永远滚不到**，而且多出一根内层滚动条。
+       让 html 独占滚动、body 保持 visible，溢出才能一路上报到视口。 */
+    overflow: auto;
+}
+
+body {
+    /* 舞台居中：宽高比固定 16:9，多余空间留黑边，像游戏窗口 letterbox。
+       ★ 居中只靠 #stage 自己的 margin:auto（见 layout.css），
+         这里**不能**写 justify-content/align-items:center ——
+         #stage 有 1400px 的最小宽度，窗口更窄时它是溢出的，
+         而 flex 居中遇到溢出会把超出的部分切在容器外、并且滚不到。 */
+    display: flex;
+    min-height: 100vh;
+    overflow: visible;
+    /* ★ 刻意不在这里写 font-size ——
+       一旦写了，文字就固定成那个字号、不再跟着 html 的缩放走，
+       大屏上会出现"面板放大了、字没放大"的错位。让它继承 html 即可。 */
+}
+
+/* 表单控件一律继承衬线字体。
+   ★ 浏览器会给 input/button 偷偷套一份系统无衬线字体 ——
+     这是"网页感"最容易漏掉的一处，必须显式压掉。 */
+button,
+input,
+textarea,
+select {
+    font-family: inherit;
+    font-size: inherit;
+    color: inherit;
+}
+
+/* ===========================================================================
+   辅助小字（骰子判定结果 / 状态标签 / 备注）
+   ===========================================================================
+   ★★ 这一条原来是全页 readability 的最大杀手，改法记在这里免得被改回去：
+     原版把这一族小字统一写成 `font-size: 0.68rem(≈10.9px) + opacity: 0.72`，
+     并且**一律用纸面墨色 --c-text-faint**。问题是这一族里有近一半住在
+     暗底面板上（名册的"中立 50"、场景副标题、骰子算式）——
+     深棕墨 × 0.72 透明度 压在暗皮革上，实测只有 2.3~3.1:1。
+
+     现在的规矩：
+       · **一律 opacity: 1** —— "降透明度做层次"在暗底上是纯粹的损失，
+         层次交给字号和颜色去拉，不要再动透明度；
+       · 按**底**分成两组，纸面组用深墨、暗底组用米黄，各给各的色。
+   =========================================================================== */
+/* 纸面上的小字 —— 深墨 */
+.quest-progress,
+.clue-progress,
+.map-sub,
+.dlg-status,
+.t-faint {
+    font-size: 0.76rem;
+    letter-spacing: 0.08em;
+    opacity: 1;
+    color: var(--c-text-soft);
+}
+
+/* 暗底（皮革/木/金属）上的小字 —— 米黄，不降透明度 */
+.aff-value,
+.player-loc,
+.dice-math,
+.dice-skip,
+.scene-sub {
+    font-size: 0.76rem;
+    letter-spacing: 0.08em;
+    opacity: 1;
+    color: var(--c-text-onDark-faint);
+}
+
+/* 自定义滚动条 —— 原生灰色滚动条是"网页感"最大的来源之一
+   ---------------------------------------------------------------------------
+   ★ 这一版把它做成一根**几乎看不见的古铜细线**：平时只留一点点痕迹，
+     悬停才亮起来。因为古书页与台词纸带上出现一根粗滚动条实在出戏。 */
+.scroll-area {
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(143, 106, 36, 0.55) transparent;
+}
+
+.scroll-area::-webkit-scrollbar {
+    width: 0.3rem;
+}
+
+.scroll-area::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.scroll-area::-webkit-scrollbar-thumb {
+    background: linear-gradient(180deg,
+        rgba(143, 106, 36, 0.5), rgba(62, 43, 24, 0.55));
+    border-radius: 0.15rem;
+}
+
+.scroll-area::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(180deg, var(--c-bronze-lit), var(--c-bronze));
+}
+
+/* 页面级滚动条 —— 只在「窗口比舞台最小尺寸还小」时才出现。
+   ★ 场景：800×600 这类小屏。给 #stage 定 1400px 下限的代价就是此时要滚，
+     但不能让一根原生灰滚动条破坏整页的调子，所以也做成古铜细线。 */
+html {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(143, 106, 36, 0.5) #0a0705;
+}
+
+html::-webkit-scrollbar {
+    width: 0.7rem;
+    height: 0.7rem;
+}
+
+html::-webkit-scrollbar-track {
+    background: #080605;
+}
+
+html::-webkit-scrollbar-thumb {
+    background: linear-gradient(180deg,
+        rgba(143, 106, 36, 0.55), rgba(62, 43, 24, 0.6));
+    border-radius: 0.35rem;
+}
+
+html::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(180deg, var(--c-bronze-lit), var(--c-bronze));
+}
+
+html::-webkit-scrollbar-corner {
+    background: #080605;
+}
+
+/* ===========================================================================
+   材质 A：旧纸（老纸面）
+   ===========================================================================
+   四层叠加才像真的旧纸：
+     ① 底色：三处不同位置的径向渐变 —— 模拟纸"泡过水又晾干"的深浅不均
+     ② 纤维：四组不同角度的 repeating-linear-gradient，密到看不出是条纹，
+             只留下"细颗粒噪点"的质感
+     ③ 边缘泛黄 / 内阴影：交给下面 .frame-inner 的 inset box-shadow
+     ④ 污渍磨损：::before / ::after
+
+   ★ 这一版把"旧纸"从**所有面板的默认底**降级成**一种可选材质**：
+     只有真正该是纸的地方（结局横幅、台词纸带、古书内页）才用它。
+     面板的个性材质在 panels.css 里各自定义。
+   =========================================================================== */
+.parchment {
+    position: relative;
+    color: var(--c-text);
+    background-color: var(--c-parch);
+    background-image:
+        /* ① 泡水晾干的深浅不均：左上受光、右下受潮、下缘沉积 */
+        radial-gradient(ellipse 62% 46% at 20% 14%, rgba(255, 250, 228, 0.46), transparent 70%),
+        radial-gradient(ellipse 54% 44% at 84% 78%, rgba(132, 100, 54, 0.34), transparent 74%),
+        radial-gradient(ellipse 76% 32% at 50% 112%, rgba(70, 48, 22, 0.44), transparent 72%),
+
+        /* ② 纸张噪点：四组不同角度、不同疏密的纤维线交叉，
+              叠出来的效果就是"细颗粒"，而不是能数出条数的条纹 */
+        repeating-linear-gradient(92deg,
+            rgba(116, 88, 46, 0.055) 0 0.07rem, transparent 0.07rem 0.38rem),
+        repeating-linear-gradient(2deg,
+            rgba(116, 88, 46, 0.05) 0 0.07rem, transparent 0.07rem 0.5rem),
+        repeating-linear-gradient(46deg,
+            rgba(152, 122, 72, 0.04) 0 0.05rem, transparent 0.05rem 0.21rem),
+        repeating-linear-gradient(-46deg,
+            rgba(58, 40, 18, 0.035) 0 0.05rem, transparent 0.05rem 0.26rem);
+}
+
+.parchment {
+    box-shadow: var(--shadow-panel), var(--shadow-inset);
+}
+
+/* 污渍 + 磨损 -------------------------------------------------------------
+   ★ 两个伪元素分工：
+     ::before —— 四角的磨损斑（成块的深色，像被手摸脏的地方）
+     ::after  —— 纸边的"缺口"：用一排贴着边的小圆点，涂成深木色，
+                 被 overflow:hidden 一裁，看起来就是纸边被啃掉了几口。 */
+.parchment::before,
+.frame-wood > .frame-inner::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    z-index: 3;
+    background-image:
+        radial-gradient(circle 1.6rem at 7% 93%, rgba(70, 50, 22, 0.34), transparent 70%),
+        radial-gradient(circle 1.1rem at 95% 10%, rgba(70, 50, 22, 0.3), transparent 70%),
+        radial-gradient(circle 0.8rem at 44% 3%, rgba(70, 50, 22, 0.24), transparent 70%),
+        radial-gradient(circle 1rem at 67% 97%, rgba(70, 50, 22, 0.24), transparent 70%),
+        radial-gradient(circle 0.7rem at 22% 5%, rgba(70, 50, 22, 0.2), transparent 70%),
+        radial-gradient(circle 0.85rem at 88% 62%, rgba(70, 50, 22, 0.18), transparent 70%);
+}
+
+.parchment::after,
+.frame-wood > .frame-inner::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    z-index: 3;
+    background-image:
+        radial-gradient(circle 0.5rem at 13% 0%, var(--c-wood-dark) 0 96%, transparent 100%),
+        radial-gradient(circle 0.34rem at 41% 100%, var(--c-wood-dark) 0 96%, transparent 100%),
+        radial-gradient(circle 0.42rem at 72% 0%, var(--c-wood-dark) 0 96%, transparent 100%),
+        radial-gradient(circle 0.3rem at 88% 100%, var(--c-wood-dark) 0 96%, transparent 100%),
+        radial-gradient(circle 0.36rem at 0% 34%, var(--c-wood-dark) 0 96%, transparent 100%),
+        radial-gradient(circle 0.44rem at 100% 58%, var(--c-wood-dark) 0 96%, transparent 100%),
+        radial-gradient(circle 0.3rem at 0% 74%, var(--c-wood-dark) 0 96%, transparent 100%),
+        radial-gradient(circle 0.32rem at 100% 18%, var(--c-wood-dark) 0 96%, transparent 100%);
+    opacity: 0.85;
+}
+
+/* ===========================================================================
+   材质 B：面板外框（中性底）
+   ===========================================================================
+   ★★ 上一版这里画的是"一套万能的木框 + 羊皮纸内页"，所以六块面板长得一模一样。
+      这一版把它**降级成中性的深色底**：只负责"厚、沉、有倒角、浮起来"，
+      真正的材质个性（皮革书脊 / 账册 / 卷轴 / 金属盘）交给 panels.css 按面板去画。
+
+   三层结构（保持与上一版相同的类名，避免牵动 JS 与 panels.css）：
+     ① .frame-wood        外框：厚 padding + 粗边 + 倒角 + 外阴影
+     ② .frame-wood::before 内圈一道铜线（"封边"）
+     ③ .frame-inner       内页底 —— 默认深色，由各面板覆写
+   =========================================================================== */
+.frame-wood {
+    position: relative;
+    padding: 0.85rem;
+    border-radius: var(--radius);
+    background-color: var(--c-brown-deep);
+    background-image:
+        /* 木纹：一组密一组疏，避免看出是等距条纹 */
+        repeating-linear-gradient(88deg,
+            rgba(0, 0, 0, 0.34) 0 0.1rem,
+            rgba(255, 222, 164, 0.05) 0.1rem 0.26rem,
+            transparent 0.26rem 0.74rem),
+        repeating-linear-gradient(89.4deg,
+            rgba(0, 0, 0, 0.2) 0 0.06rem,
+            transparent 0.06rem 1.9rem),
+        /* 倒角：左上受光、右下背光，木条本身有厚度 */
+        linear-gradient(150deg,
+            rgba(255, 226, 172, 0.16) 0%,
+            transparent 34%,
+            rgba(0, 0, 0, 0.5) 100%),
+        linear-gradient(160deg, #33220f, var(--c-brown) 46%, #0d0804);
+    border: 0.22rem solid var(--c-ink);     /* 加粗的外圈，把面板"框死"在画面上 */
+    box-shadow:
+        /* 外阴影：多层叠加 = 浮在场景上 */
+        0 1.5rem 3rem rgba(0, 0, 0, 0.8),
+        0 0.6rem 1.2rem rgba(0, 0, 0, 0.66),
+        0 0.15rem 0.35rem rgba(0, 0, 0, 0.6),
+        /* 内阴影：木框自己的倒角 */
+        inset 0 0.14rem 0 rgba(255, 234, 190, 0.22),
+        inset 0 -0.16rem 0.3rem rgba(0, 0, 0, 0.6);
+}
+
+/* 内圈封边铜线 ---------------------------------------------------------- */
+.frame-wood::before {
+    content: "";
+    position: absolute;
+    inset: 0.2rem;
+    border-radius: calc(var(--radius) - 0.1rem);
+    pointer-events: none;
+    border: 0.09rem solid rgba(143, 106, 36, 0.45);
+    box-shadow:
+        inset 0 0 0 0.06rem rgba(0, 0, 0, 0.6),
+        0 0 0 0.06rem rgba(0, 0, 0, 0.55);
+}
+
+/* 内页底：默认中性深色（不是纸）。各面板在 panels.css 里覆写它。 */
+.frame-wood > .frame-inner {
+    position: relative;
+    border-radius: calc(var(--radius) - 0.55rem);
+    border: 0.09rem solid rgba(143, 106, 36, 0.4);
+    background-color: var(--c-brown);
+    background-image:
+        linear-gradient(168deg, rgba(255, 232, 190, 0.05), transparent 46%),
+        radial-gradient(ellipse 80% 60% at 50% 0%, rgba(0, 0, 0, 0.4), transparent 70%);
+    color: var(--c-text-onDark);
+    box-shadow:
+        inset 0 0 2.6rem rgba(0, 0, 0, 0.6),
+        inset 0 0.2rem 0.5rem rgba(0, 0, 0, 0.5);
+    overflow: hidden;
+}
+
+/* ===========================================================================
+   公用材质零件
+   ===========================================================================
+   下面这几个是**跨面板复用**的零件，由各面板用伪元素调用。
+   写成 class 而不是直接塞进面板规则里，是为了让 6 个场景、6 块面板
+   用的是同一批铆钉、同一批铜钉 —— 风格才是统一的。
+   =========================================================================== */
+
+/* 面板标题（钉在外框顶部的一条金属铭牌）---------------------------------
+   规范：隶书 + 古金色 + 轻微浮雕暗效果 + 字号拉开。
+   浮雕的写法是"上暗下亮"：字的上缘压一道暗影、下缘透一点暖光，
+   看起来像从铜牌上錾出来的。 */
+.plate {
+    margin: 0 0 0.58rem;
+    padding: 0.34rem 0.7rem 0.38rem;
+    font-family: var(--font-title);
+    font-size: var(--fs-plate);             /* 20px */
+    font-weight: 700;                       /* 需求：面板标题加粗 */
+    letter-spacing: 0.2em;
+    text-indent: 0.2em;                     /* 补掉字距在末尾留的空 */
+    color: var(--c-bronze-pale);
+    text-align: center;
+    background:
+        linear-gradient(180deg, rgba(78, 55, 26, 0.92), rgba(20, 13, 7, 0.96));
+    border-top: 0.08rem solid rgba(214, 187, 120, 0.36);
+    border-bottom: 0.08rem solid rgba(0, 0, 0, 0.7);
+    border-radius: var(--radius-sm) var(--radius-sm) calc(var(--radius-sm) * 0.5)
+                   calc(var(--radius-sm) * 0.5);
+    /* 浮雕：上缘暗影 + 下缘暖光。
+       ★ 第三层原来是 `0 0 0.9rem` 的金色外发光 —— 0.9rem ≈ 11.7px 的模糊，
+         字只有 13.5px，光晕几乎和字一样宽，边缘全糊。
+         现在删掉，只留上下两道零模糊硬边。 */
+    text-shadow:
+        0 -0.06rem 0.04rem rgba(0, 0, 0, 0.9),
+        0 0.07rem 0 rgba(255, 236, 186, 0.16);
+    box-shadow:
+        inset 0 0.12rem 0.34rem rgba(0, 0, 0, 0.65),
+        inset 0 -0.08rem 0.2rem rgba(255, 226, 170, 0.08),
+        0 0.2rem 0.42rem rgba(0, 0, 0, 0.55);
+}
+
+/* ===========================================================================
+   按钮：金属铭牌按钮
+   ===========================================================================
+   【规范】游戏按钮，hover 暖金色微光点亮，**禁用扁平网页按钮**。
+
+   ★ 注意分工：这里画的是**通用金属铭牌按钮**（玩家落款上的"小镇地图 / 重置"、
+     地图页的"留在此处"、结局横幅的"继续"）。
+     底部行动台上那五个**圆形符文徽章**是另一套，在 panels.css 里按
+     #act-quick .btn 覆写 —— 那才是这一版的招牌控件。
+   =========================================================================== */
+.btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.32rem;
+    padding: 0.46rem 0.9rem;
+    cursor: pointer;
+    font-family: var(--font-title);
+    font-size: 0.86rem;
+    letter-spacing: 0.12em;
+    text-indent: 0.12em;
+    color: #ecdfbc;
+    background-color: var(--c-wood);
+    background-image:
+        /* 铜面细密拉丝 */
+        repeating-linear-gradient(90deg,
+            rgba(0, 0, 0, 0.26) 0 0.08rem,
+            rgba(255, 226, 170, 0.05) 0.08rem 0.22rem,
+            transparent 0.22rem 0.62rem),
+        /* 上缘高光（浮雕第一笔） */
+        linear-gradient(180deg, rgba(255, 240, 200, 0.24), rgba(0, 0, 0, 0) 46%),
+        /* 主体：受光 → 木料 → 下缘厚边（浮雕第二笔） */
+        linear-gradient(180deg, var(--c-wood-lit), var(--c-wood) 52%, var(--c-wood-dark));
+    border: 0.1rem solid #170f07;
+    border-radius: 0.28rem;                 /* 方中带圆，像一块小铜牌 */
+    box-shadow:
+        0 0.24rem 0.45rem rgba(0, 0, 0, 0.66),
+        inset 0 0.09rem 0 rgba(255, 246, 212, 0.4),
+        inset 0 -0.14rem 0.28rem rgba(0, 0, 0, 0.55),
+        0 0 0 0.05rem rgba(143, 106, 36, 0.3);
+    text-shadow: 0 0.09rem 0.14rem rgba(0, 0, 0, 0.85);
+    transition: transform 0.09s ease, filter 0.16s ease, box-shadow 0.16s ease,
+                color 0.16s ease;
+}
+
+/* 四角小铜钉 */
+.btn::after {
+    content: "";
+    position: absolute;
+    inset: 0.09rem;
+    border-radius: 0.2rem;
+    pointer-events: none;
+    background-image:
+        radial-gradient(circle 0.07rem at 0.3rem 0.3rem,
+            var(--c-bronze-pale) 0 45%, rgba(0, 0, 0, 0.7) 85%, transparent 90%),
+        radial-gradient(circle 0.07rem at calc(100% - 0.3rem) 0.3rem,
+            var(--c-bronze-pale) 0 45%, rgba(0, 0, 0, 0.7) 85%, transparent 90%),
+        radial-gradient(circle 0.07rem at 0.3rem calc(100% - 0.3rem),
+            var(--c-bronze-pale) 0 45%, rgba(0, 0, 0, 0.7) 85%, transparent 90%),
+        radial-gradient(circle 0.07rem at calc(100% - 0.3rem) calc(100% - 0.3rem),
+            var(--c-bronze-pale) 0 45%, rgba(0, 0, 0, 0.7) 85%, transparent 90%);
+    opacity: 0.8;
+}
+
+/* hover：金属亮起来 + 暖金微光点亮 */
+.btn:hover:not(:disabled) {
+    filter: brightness(1.18) saturate(1.05);
+    color: #fdf3d8;
+    box-shadow:
+        0 0.24rem 0.45rem rgba(0, 0, 0, 0.66),
+        inset 0 0.09rem 0 rgba(255, 250, 220, 0.55),
+        inset 0 -0.14rem 0.28rem rgba(0, 0, 0, 0.5),
+        0 0 0 0.06rem rgba(189, 151, 67, 0.75),
+        var(--glow-gold);
+}
+
+.btn:active:not(:disabled) {
+    transform: translateY(0.14rem);
+    box-shadow:
+        0 0.05rem 0.15rem rgba(0, 0, 0, 0.66),
+        inset 0 0.18rem 0.42rem rgba(0, 0, 0, 0.6),
+        0 0 0 0.05rem rgba(143, 106, 36, 0.5);
+}
+
+.btn:disabled {
+    cursor: not-allowed;
+    filter: grayscale(0.75) brightness(0.6);
+}
+
+.btn:focus-visible {
+    outline: 0.1rem solid var(--c-bronze-pale);
+    outline-offset: 0.12rem;
+}
+
+/* 墨绿变体：用于"离开 / 取消 / 重置"这类次要动作 */
+.btn--moss {
+    background-image:
+        repeating-linear-gradient(90deg,
+            rgba(0, 0, 0, 0.28) 0 0.08rem,
+            rgba(190, 230, 200, 0.04) 0.08rem 0.22rem,
+            transparent 0.22rem 0.62rem),
+        linear-gradient(180deg, rgba(200, 245, 215, 0.18), rgba(0, 0, 0, 0) 46%),
+        linear-gradient(180deg, var(--c-moss-lit), var(--c-moss) 52%, #060d09);
+    border-color: #050b07;
+}
+
+/* 小号 */
+.btn--sm {
+    padding: 0.3rem 0.6rem;
+    font-size: 0.76rem;
+}
+
+/* 主角按钮（发送"行动"）
+   ★ 这里翻过一次面。原来画的是"亮铜面 + 近黑字"（#1c1206 压 #d6bb78）——
+     对比度本身够，但需求第 6 条点名"底部按钮文字：18px，加粗，金色"。
+     深色字谈不上金色，而且和它右边那排金字徽章是两套语言。
+     现在改成**深底金字**：底比徽章更暗、边圈更亮、外发光更暖，
+     所以在那一整排里仍然是第一个跳进眼睛的。
+     对比度：金 #f2d98f 压 #2a1e0f ≈ 10:1。 */
+.btn--primary {
+    color: #f2d98f;
+    font-weight: 700;
+    background-image:
+        repeating-linear-gradient(90deg,
+            rgba(0, 0, 0, 0.3) 0 0.08rem,
+            rgba(255, 236, 186, 0.05) 0.08rem 0.22rem,
+            transparent 0.22rem 0.62rem),
+        linear-gradient(180deg, rgba(255, 240, 200, 0.18), rgba(0, 0, 0, 0) 46%),
+        linear-gradient(180deg, #4a3618, #2a1e0f 56%, #150d05);
+    border-color: #8f6a24;
+    /* 深字才用"下缘透光"把字垫起来；金字压暗底只要一道短投影 */
+    text-shadow: 0 0.07rem 0.1rem rgba(0, 0, 0, 0.85);
+}
+
+.btn--primary:hover:not(:disabled) {
+    color: #fff0c4;
+    box-shadow:
+        0 0.24rem 0.45rem rgba(0, 0, 0, 0.66),
+        inset 0 0.09rem 0 rgba(255, 250, 220, 0.26),
+        inset 0 -0.14rem 0.28rem rgba(0, 0, 0, 0.5),
+        0 0 0 0.06rem rgba(214, 187, 120, 0.9),
+        0 0 1.5rem rgba(214, 160, 60, 0.5);
+}
+
+/* ===========================================================================
+   提示条（toast）—— 用画面内的纸纸条，不用浏览器 alert
+   =========================================================================== */
+#toast-stack {
+    position: absolute;
+    left: 50%;
+    /* 让开顶部的悬挂铭牌 */
+    top: 8.4rem;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+    z-index: 60;
+    pointer-events: none;
+}
+
+.toast {
+    padding: 0.5rem 1.1rem;
+    font-size: 0.84rem;
+    letter-spacing: 0.05em;
+    color: var(--c-text);
+    font-family: var(--font-doc);
+    background-color: var(--c-parch);
+    background-image:
+        radial-gradient(ellipse 60% 50% at 30% 20%, rgba(255, 250, 228, 0.46), transparent 72%),
+        repeating-linear-gradient(2deg,
+            rgba(116, 88, 46, 0.05) 0 0.07rem, transparent 0.07rem 0.42rem),
+        linear-gradient(180deg, rgba(255, 250, 230, 0.46), rgba(140, 110, 62, 0.26));
+    border: 0.12rem solid var(--c-wood-dark);
+    border-radius: 0.24rem;
+    box-shadow:
+        0 0.4rem 1rem rgba(0, 0, 0, 0.7),
+        inset 0 0 1.4rem rgba(108, 78, 38, 0.32),
+        inset 0 0.08rem 0 rgba(255, 244, 210, 0.4);
+    text-shadow: 0 0.06rem 0 rgba(255, 248, 224, 0.35);
+    animation: toast-in 0.28s ease-out;
+}
+
+.toast--bad {
+    color: #f0d6c8;
+    background-color: #521d14;
+    background-image: linear-gradient(180deg, rgba(255, 190, 160, 0.18), rgba(0, 0, 0, 0.38));
+    border-color: #1a0704;
+}
+
+.toast--good {
+    color: #201505;
+    background-color: var(--c-bronze-pale);
+    background-image: linear-gradient(180deg, rgba(255, 252, 236, 0.7), rgba(143, 106, 36, 0.44));
+}
+
+@keyframes toast-in {
+    from { opacity: 0; transform: translateY(-0.6rem); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ===========================================================================
+   飘字（好感度 +5 之类的浮动数字）
+   ===========================================================================
+   ★ ui.js 会给它写死一个内联 color（亮绿 / 亮橙），那是 JS 里定死的、
+     本文件改不动。所以这里不抢 color，改用 filter 把它整体降饱和、压亮度，
+     一样能落进"禁止高饱和鲜艳色彩"的规范里，同时保住"涨/跌"的颜色区分。
+   =========================================================================== */
+.float-num {
+    position: absolute;
+    font-family: var(--font-title);
+    font-size: 1.12rem;
+    letter-spacing: 0.06em;
+    pointer-events: none;
+    filter: saturate(0.55) brightness(0.86);
+    text-shadow:
+        0 0.12rem 0.26rem rgba(0, 0, 0, 0.9),
+        0 0 0.7rem rgba(0, 0, 0, 0.7);
+    animation: float-up 1.3s ease-out forwards;
+    z-index: 55;
+}
+
+@keyframes float-up {
+    0%   { opacity: 0; transform: translate(0, 0.3rem) scale(0.85); }
+    18%  { opacity: 1; transform: translate(0, 0) scale(1.12); }
+    60%  { opacity: 1; transform: translate(0, -1.4rem) scale(1); }
+    100% { opacity: 0; transform: translate(0, -2.6rem) scale(0.95); }
+}
+
+/* 载入中的三点指示（NPC 正在"思考"） */
+.dots::after {
+    content: "";
+    animation: dots 1.35s steps(4, end) infinite;
+}
+
+@keyframes dots {
+    0%   { content: ""; }
+    25%  { content: "·"; }
+    50%  { content: "··"; }
+    75%  { content: "···"; }
+}
+
+/* 减少动效偏好：尊重系统设置，关掉所有装饰性动画 */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.001s !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001s !important;
+    }
+}

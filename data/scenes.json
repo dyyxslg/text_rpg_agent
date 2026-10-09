@@ -1,0 +1,67 @@
+{
+  "version": "1.0",
+  "description": "《迷雾小镇遗迹传闻》场景配置。改这个文件即可增删场景、改场景名与描述。\n\n【与 character.json 的分工】\n  - 本文件只定义「场景本身」：编号、名称、描述、氛围装饰、解锁条件。\n  - 「哪个 NPC 在哪个场景」由 character.json 里每个 NPC 的 scene_id 字段决定，\n    本文件不重复记录，避免两处数据打架。\n  - 场景的【视觉配色】不写在这里，而是写在 static/css/scene.css 的\n    .scene[data-scene=\"xxx\"] 规则里 —— 样式归 CSS，内容归 JSON。",
+  "scenes": [
+    {
+      "scene_id": "tavern",
+      "name": "醉月酒馆",
+      "subtitle": "迷雾小镇 · 中心广场旁",
+      "description": "屋檐低垂的旧酒馆，空气里浮着麦酒和木炭的味道。几盏油灯把墙壁照成暖橙色，角落里有人压着嗓子说话。这里是消息最灵通的地方。",
+      "ambient": ["candle", "dust", "fog"],
+      "unlocked_by_default": true,
+      "order": 1
+    },
+    {
+      "scene_id": "forge",
+      "name": "老张铁匠铺",
+      "subtitle": "迷雾小镇 · 东头",
+      "description": "炉火整夜不熄，把整间铺子烤得发烫。铁砧上还搁着一把没开刃的长剑，风箱一鼓一鼓地响。墙边堆着从山里背回来的矿石。",
+      "ambient": ["spark", "ember", "fog"],
+      "unlocked_by_default": true,
+      "order": 2
+    },
+    {
+      "scene_id": "study",
+      "name": "学者书房",
+      "subtitle": "迷雾小镇 · 客店二楼",
+      "description": "塞拉把整间屋子住成了书库。窗台上一盏油灯，桌上摊着写到一半的羊皮纸，书架直顶到天花板，最上面几排积着厚厚的灰。",
+      "ambient": ["candle", "dust", "runes"],
+      "unlocked_by_default": true,
+      "order": 3
+    },
+    {
+      "scene_id": "plaza",
+      "name": "小镇广场",
+      "subtitle": "迷雾小镇 · 中心",
+      "description": "广场中央是一口早就干了的石井，四周的屋子都关着窗。雾从街口一阵阵涌进来，把远处的塔尖化成一团灰影。",
+      "ambient": ["lamppost", "fog", "mapshard"],
+      "unlocked_by_default": true,
+      "order": 4
+    },
+    {
+      "scene_id": "town_gate",
+      "name": "小镇门口",
+      "subtitle": "迷雾小镇 · 北门",
+      "description": "两扇包铁的木门半开着，门楼上的火把被风吹得东倒西歪。守夜的卫兵在门洞里来回踱步——想出去容易，想再进来就难了。",
+      "ambient": ["torch", "fog", "dust"],
+      "unlocked_by_default": true,
+      "order": 5
+    },
+    {
+      "scene_id": "ruins_gate",
+      "name": "遗迹入口",
+      "subtitle": "迷雾小镇 · 北门外荒原",
+      "description": "半截石柱歪斜地插在土里，柱身上的刻痕已经看不清了。再往里，是一道塌了一半的拱门，门后黑得看不见底。月光落在石头上，冷得像水。",
+      "ambient": ["moonlight", "fog", "runes"],
+      "unlocked_by_default": false,
+      "unlock_hint": "得先让守门的马克斯放行，才出得了小镇北门。",
+      "unlock": {
+        "any": [
+          { "type": "dice", "action_type": "persuade", "min_outcome": "success", "npc_id": "npc_guard" },
+          { "type": "affinity", "npc_id": "npc_guard", "min": 61 }
+        ]
+      },
+      "order": 6
+    }
+  ]
+}

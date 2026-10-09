@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>迷雾小镇遗迹传闻 · AI 文字桌游</title>
+
+<!-- 主题色：把浏览器在移动端/系统 UI 上的取色也压成暗棕，避免出现一片白 -->
+<meta name="theme-color" content="#1d130c">
+
+<!-- 空 favicon：不去请求 /favicon.ico，免得控制台里多一条 404 -->
+<link rel="icon" href="data:,">
+<meta name="color-scheme" content="dark">
+
+<link rel="stylesheet" href="css/theme.css">
+<link rel="stylesheet" href="css/layout.css">
+<link rel="stylesheet" href="css/scenes.css">
+<link rel="stylesheet" href="css/actors.css">
+<link rel="stylesheet" href="css/panels.css">
+<link rel="stylesheet" href="css/dice.css">
+<!-- 开局新手引导弹窗。★ 单独一个文件、放在最后：它只定义 .intro-* 与
+     #intro-overlay，不覆写任何已有规则，删掉这个 <link> 就等于没做过这次改动。 -->
+<link rel="stylesheet" href="css/intro.css">
+</head>
+
+<body>
+
+<!-- =========================================================================
+     #stage —— 固定的 16:9 游戏画面
+     =========================================================================
+     ★ 整体比喻：这是一座**剧场**，不是一张网页。
+       画面正中被挖出一个拱形"舞台开口"，光只打在开口里；
+       开口之外全是压黑的木头、铁链、铆钉与皮革 —— 那才是这一版的底色。
+
+     分层（层次感是需求里最核心的视觉要求）：
+
+       z=0   .layer-scene    ① 舞台窗内的布景（只占中央一块，不再铺满全屏）
+       z=10  .layer-actors   ② 站在台上的 NPC 剪影
+       z=20  .layer-hud      ③ 悬浮 UI：悬牌 / 人物名册 / 古书 / 台词纸带 / 行动台
+       z=25  #vignette             暗角
+       z=30  .layer-fx       ④ 脚灯、烛火、浮尘、雾、符文
+       z=80+ 覆盖层                 小镇地图 / 骰子 / 结局横幅
+
+     ★★ 与旧版的根本区别：旧版 .layer-scene 是 inset:0 的全屏壁纸，
+        面板浮在它上面 —— 那才是"网页"的观感。
+        现在它被收成一个固定窗口（几何见 layout.css），场景成了"一台被灯
+        打亮的布景"，这才是"游戏"的观感。
+     ========================================================================= -->
+<div id="stage">
+
+    <!-- ① 舞台窗内的布景 ---------------------------------------------------
+         .scene-art 里那 7 个空 div 就是 CSS 画笔的图层，顺序即景深：
+         远 → 建筑骨架 → 中景道具 → 地面 → 近景杂物 → 光池 → 雾。
+         换场景只需改 data-scene 属性（见 js/scenes.js），DOM 不用重建。
+         ★ 这一层在 layout.css 里被收成中央的拱形窗口，不再铺满全屏。 -->
+    <div class="layer layer-scene">
+        <div class="scene-art" id="scene-art" data-scene="tavern">
+            <div class="art-far"></div>
+            <div class="art-arch"></div>
+            <div class="art-mid"></div>
+            <div class="art-floor"></div>
+            <div class="art-props"></div>
+            <div class="art-glow"></div>
+            <div class="art-haze"></div>
+            <!-- 图片槽位：static/assets/scenes/<scene_id>.png 存在时由 JS 插入 <img>，
+                 加载失败就把自己删掉，自动回退到上面这些 CSS 图层 -->
+        </div>
+    </div>
+
+    <!-- ② NPC 角色层 -------------------------------------------------------
+         立绘由 js/scenes.js 按当前场景动态生成（可能同时有主角色与"路过"角色） -->
+    <div class="layer layer-actors" id="layer-actors"></div>
+
+    <!-- ③ 悬浮 UI 面板层 --------------------------------------------------- -->
+    <div class="layer layer-hud">
+
+        <!-- 舞台框（纯装饰，静态，JS 从不碰这一层）----------------------------
+             左右壁柱 + 拱楣 + 台唇 + 帷幕檐幕，把中央的 .layer-scene 框成
+             一个"舞台开口"。它 z 比 .layer-actors(10) 高，所以自然压住剪影
+             的下摆 —— 这正是"前景 / 中景 / 背景"里的前景一层。
+             ★ pointer-events:none（见 layout.css），绝不能挡住点击 NPC。 -->
+        <div class="stage-frame" aria-hidden="true">
+            <div class="sf-arch">
+                <!-- 拱楣上的题记：场景描述写在"舞台拱门"上，比挂在标题条里更像布景 -->
+                <p class="scene-desc" id="scene-desc"></p>
+            </div>
+            <div class="sf-curtain sf-curtain--l"></div>
+            <div class="sf-curtain sf-curtain--r"></div>
+            <div class="sf-valance"></div>
+            <div class="sf-pillar sf-pillar--l"></div>
+            <div class="sf-pillar sf-pillar--r"></div>
+            <div class="sf-apron"></div>
+        </div>
+
+        <!-- 顶部中央：悬挂的场景铭牌（铁链 + 木牌，场景大名用行楷） -->
+        <header class="hud-panel panel-title frame-wood">
+            <div class="frame-inner">
+                <div class="scene-head">
+                    <span class="scene-name" id="scene-name">醉月酒馆</span>
+                    <span class="scene-sub" id="scene-sub">迷雾小镇 · 中心广场旁</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- 顶部右侧：当前任务 -->
+        <aside class="hud-panel panel-quest frame-wood">
+            <div class="frame-inner">
+                <h2 class="plate">当前任务</h2>
+                <div class="quest-body scroll-area" id="quest-body"></div>
+            </div>
+        </aside>
+
+        <!-- 左侧：好感度 -->
+        <aside class="hud-panel panel-affinity frame-wood">
+            <div class="frame-inner">
+                <h2 class="plate">好感度</h2>
+                <div class="aff-list" id="aff-list"></div>
+            </div>
+        </aside>
+
+        <!-- 右侧：线索收集 -->
+        <aside class="hud-panel panel-clues frame-wood">
+            <div class="frame-inner">
+                <h2 class="plate">线索收集</h2>
+                <div class="clue-progress">
+                    <span>关键线索</span>
+                    <span class="key-count" id="clue-key-count">0 / 3</span>
+                </div>
+                <div class="clue-list scroll-area" id="clue-list"></div>
+            </div>
+        </aside>
+
+        <!-- 中下：对话面板 -->
+        <section class="hud-panel panel-dialogue frame-wood">
+            <div class="frame-inner">
+                <div class="dlg-head">
+                    <span class="dlg-speaker" id="dlg-speaker">
+                        旁白
+                        <span class="dlg-title" id="dlg-speaker-title"></span>
+                    </span>
+                    <span class="dlg-status" id="dlg-status"></span>
+                </div>
+                <div class="dlg-body scroll-area" id="dlg-body"></div>
+            </div>
+        </section>
+
+        <!-- 底部：输入框 + 快捷行动 -->
+        <footer class="hud-panel panel-actions frame-wood">
+            <div class="frame-inner">
+                <div class="act-input-row">
+                    <input type="text" id="act-input" class="act-input" autocomplete="off"
+                           placeholder="你要做什么？（例如：我试着说服他放我出北门）">
+                    <button type="button" id="btn-send" class="btn btn--primary">行动</button>
+                </div>
+                <div class="act-quick" id="act-quick">
+                    <button type="button" class="btn" data-action="inquire">
+                        <span class="ico">◉</span>打探情报
+                    </button>
+                    <button type="button" class="btn" data-action="persuade">
+                        <span class="ico">✦</span>说服
+                    </button>
+                    <button type="button" class="btn" data-action="investigate">
+                        <span class="ico">⌕</span>侦查
+                    </button>
+                    <button type="button" class="btn" data-action="trade">
+                        <span class="ico">⚖</span>交易
+                    </button>
+                    <button type="button" class="btn btn--moss btn--leave" data-action="leave">
+                        <span class="ico">➤</span>离开
+                    </button>
+                </div>
+            </div>
+        </footer>
+
+        <!-- 左下：玩家名牌 -->
+        <aside class="hud-panel panel-player frame-wood">
+            <div class="frame-inner player-card">
+                <div class="player-name" id="player-name">无名旅人</div>
+                <div class="player-loc" id="player-loc">迷雾小镇</div>
+                <div class="player-btns">
+                    <button type="button" id="btn-map" class="btn btn--sm">小镇地图</button>
+                    <button type="button" id="btn-reset" class="btn btn--sm btn--moss">重置</button>
+                </div>
+            </div>
+        </aside>
+
+    </div>
+
+    <!-- 暗角 -->
+    <div id="vignette"></div>
+
+    <!-- ④ 装饰特效层 -------------------------------------------------------
+         ★ #amb-fx 会被 js/scenes.js 整体清空重建，所以脚灯放在它**外面**、
+           作为兄弟节点 —— 静态装饰与动态氛围特效互不干扰。 -->
+    <div class="layer layer-fx">
+        <div class="amb-fx" id="amb-fx"></div>
+        <!-- 脚灯：沿台唇排开的一排暖光，把剪影由下往上打亮 -->
+        <div class="stage-footlights" aria-hidden="true">
+            <span></span><span></span><span></span><span></span>
+            <span></span><span></span><span></span>
+        </div>
+    </div>
+
+    <!-- 覆盖层：小镇地图 --------------------------------------------------- -->
+    <div class="overlay" id="map-overlay">
+        <div class="map-panel frame-wood">
+            <div class="frame-inner" style="padding: 0.9rem 1rem 1.1rem;">
+                <h2 class="plate">迷雾小镇 · 地图</h2>
+                <div class="map-grid" id="map-grid"></div>
+                <div class="map-close">
+                    <button type="button" class="btn btn--moss" id="btn-map-close">留在此处</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 覆盖层：骰子 ------------------------------------------------------- -->
+    <div class="overlay" id="dice-overlay">
+        <div class="dice-stage">
+            <div class="dice-caption" id="dice-caption">行 动 判 定</div>
+            <div class="dice-box" id="dice-box">
+                <div class="die-glow"></div>
+                <div class="die"><span class="die-num" id="die-num">20</span></div>
+                <div class="die-ring"></div>
+            </div>
+            <div class="dice-verdict" id="dice-verdict"></div>
+            <div class="dice-math" id="dice-math"></div>
+            <div class="dice-aff" id="dice-aff"></div>
+            <div class="dice-levelup" id="dice-levelup"></div>
+            <div class="dice-skip" id="dice-skip">点击任意处继续</div>
+        </div>
+    </div>
+
+    <!-- 结局横幅 ----------------------------------------------------------- -->
+    <div id="ending-banner" class="parchment" style="border-radius: 0.7rem;">
+        <div class="ending-title">迷雾散尽</div>
+        <p class="ending-text" id="ending-text"></p>
+        <div class="ending-btns">
+            <button type="button" class="btn" id="btn-ending-close">继续</button>
+        </div>
+    </div>
+
+    <!-- 覆盖层：开局新手引导 -------------------------------------------------
+         ★ 玩家第一次进入游戏时自动弹出（判定与开关见 js/intro.js）。
+         ★ 复用 .overlay 的暗底+模糊+淡入，但把定位改成 fixed ——
+           800×600 这类小屏上 #stage 比视口大，absolute 会让弹窗跑到屏幕外。
+         ★ 底部的【开始冒险】是唯一的出口：点它关闭弹窗、正式开始。
+           这里刻意不绑定"点遮罩关闭"，序章要点掉才算看过。 -->
+    <div class="overlay" id="intro-overlay">
+        <div class="intro-panel parchment" role="dialog" aria-modal="true"
+             aria-labelledby="intro-story-title">
+            <div class="intro-body scroll-area">
+                <h2 class="plate" id="intro-story-title">迷雾小镇 · 故事</h2>
+                <p class="intro-story">
+                    你是一名无名旅人，听闻迷雾小镇深处的古老遗迹，多年前一队探险者进入遗迹后全部失踪。你来到小镇唯一的醉月酒馆，想要打探当年事件的真相。
+                </p>
+
+                <h2 class="plate">游戏玩法指南</h2>
+                <ul class="intro-list">
+                    <li>和酒馆里的 NPC 对话，使用底部行动按钮：<b>打探情报 / 说服 / 侦查 / 交易 / 离开</b></li>
+                    <li>每次行动会投掷 <b>D20</b> 骰子进行判定，结果会影响 NPC 好感，还可能解锁新线索</li>
+                    <li><b>好感度</b>：NPC 对你好感越高，越愿意吐露隐藏秘密；好感过低会对你充满防备</li>
+                    <li>收集线索、完成任务，解锁小镇其他地点，最终打开遗迹入口，揭开失踪案真相</li>
+                    <li>不同选择、骰子运气，会走向不一样的故事结局</li>
+                </ul>
+            </div>
+
+            <div class="intro-foot">
+                <button type="button" class="btn btn--primary" id="btn-intro-start">开始冒险</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 连接异常提示条 ----------------------------------------------------- -->
+    <div id="conn-banner">
+        <span id="conn-text"></span>
+        <button type="button" class="btn btn--sm" id="btn-retry">重试</button>
+    </div>
+
+    <!-- 提示条容器 -->
+    <div id="toast-stack"></div>
+
+    <!-- 首屏载入 --------------------------------------------------------- -->
+    <div id="boot">
+        <div class="boot-flame"></div>
+        <div>迷 雾 小 镇</div>
+        <div class="boot-sub" id="boot-sub">正在点亮灯火…</div>
+    </div>
+
+</div>
+
+<!-- =========================================================================
+     脚本
+     =========================================================================
+     ★ 这里刻意用普通 <script> 顺序加载，**不用 type="module"**。
+       因为 ES module 在 file:// 协议下会被浏览器的同源策略拦掉，
+       而"双击 index.html 就能玩"是本项目的目标之一。
+       代价只是要自己保证加载顺序（见下面的注释）。
+     ========================================================================= -->
+<script src="js/config.js"></script>   <!-- 1. 常量：接口地址、场景/行动元数据 -->
+<script src="js/api.js"></script>      <!-- 2. 与后端的全部通信 -->
+<script src="js/state.js"></script>    <!-- 3. 前端状态与订阅 -->
+<script src="js/ui.js"></script>       <!-- 4. 纯渲染（把状态画成 DOM） -->
+<script src="js/dice.js"></script>     <!-- 5. 骰子动画与判定流程 -->
+<script src="js/scenes.js"></script>   <!-- 6. 场景切换、立绘、氛围特效 -->
+<script src="js/game.js"></script>     <!-- 7. 主控：把上面这些串起来启动 -->
+<script src="js/intro.js"></script>    <!-- 8. 开局新手引导（纯新增，独立于上面七层） -->
+
+</body>
+</html>

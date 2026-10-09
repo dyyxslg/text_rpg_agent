@@ -1,0 +1,1029 @@
+/* ===========================================================================
+   scenes.css —— 6 张舞台布景（第 ① 层：背景场景层）
+   ===========================================================================
+   【为什么用 CSS 画而不是放图片】
+     页面在**没有任何图片素材**时也必须是完整的；素材到位后由 .art-photo
+     盖上去（见文件末尾）。所以这里把 6 张布景先用 CSS 画出来。
+
+   【画法】
+     HTML 里是一份固定的骨架（7 个空 div，见 index.html 的 #scene-art），
+     CSS 靠 `[data-scene="..."]` 给每一层换色、换形。换场景＝改一个属性。
+
+   ===========================================================================
+   ★★ 这一版和上一版的根本区别：从"全屏壁纸"改成"一台被灯打亮的布景"
+   ===========================================================================
+   上一版这 7 层是按 100rem × 56.25rem 的**全屏**画的；现在 .layer-scene
+   被收成了中央一块 **58rem × 26rem** 的舞台开口（见 layout.css），
+   再按老尺寸画就会糊成一团放大的碎片。所以整份重画，并把"舞台"的
+   三条水平线钉死（全部是窗口高度的百分比）：
+
+        0%  ┌────────────── 拱楣内侧（.art-arch 的横梁压住上面 15%）────────
+            │  后墙 .art-far：一块**被照亮的平面**
+       78%  ├────────────── 墙脚线 = 地平线（后墙与地面在这里交接）
+            │  地面 .art-floor：由远及近铺开
+       93%  │            ★ 人物双脚站在这条线上（= 舞台坐标 y 33.6rem）
+      100%  └────────────── 台唇（.art-props 的近景杂物压在两角）
+
+   ★★ 78% 那条"墙脚线"是整套布景的**关键**：
+     剪影是近黑的，它读不读得出来，取决于**背后那块墙有多亮**。
+     所以每一张场景的 .art-far 都必须是一块被灯打亮的平面（最亮处
+     落在 50% / 64% 附近，正好是人物躯干的位置），而不是一片平涂。
+     人物再站在 93% —— 比墙脚线更靠前 —— 于是"人站在墙前面"这层
+     空间关系不用画透视也成立。
+
+   【光影逻辑（6 张场景共用，这是"风格一致"的硬约束）】
+     ① 一个明确的主光：烛台 / 炉膛 / 书烛 / 月光 / 火把 / 符文
+        —— 位置写在每张场景的 --key-x / --key-y，是整幅最亮的地方
+     ② 后墙中间亮、上缘与两侧暗（.art-far 的径向 + 纵向渐变）
+     ③ 四角压到接近全黑（.scene-art::before）
+     ④ 地面由墙脚线向外渐黑，只在主光下留一圈光池（.art-glow）
+
+   【配色】严格落在需求给的四色系：深黑、暗红、旧纸米黄、古铜金、墨绿，
+           少量冷蓝月光 / 暗紫雾气；禁止明亮高饱和。
+   =========================================================================== */
+
+.scene-art {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background: #0a0704;
+
+    /* --- 每张场景覆盖这一组；下面是兜底（近黑的一间屋子） --- */
+    --far-top: #120c07;        /* 后墙顶部（拱楣下那一条，最暗） */
+    --far-mid: #33200f;        /* 后墙中段（人物背后的主要亮面） */
+    --far-low: #1b1108;        /* 后墙下缘（接近墙脚线，重新压暗） */
+    --hot: rgba(255, 176, 88, 0.34);   /* 后墙上主光的**光核**（小而烈） */
+    --hot-2: rgba(190, 120, 52, 0.16); /* 主光外围的**余晖**（大而弱） */
+    --arch: rgba(6, 4, 2, 0.94);       /* 建筑骨架（横梁 / 壁柱）的实色 */
+    --floor-a: #2a1a0d;        /* 地面（靠墙脚线的一侧） */
+    --floor-b: #0a0603;        /* 地面（靠台唇的一侧） */
+    --key: rgba(255, 182, 92, 0.3);    /* 光池颜色 */
+    --key-x: 50%;
+    --key-y: 46%;
+    --haze: rgba(206, 190, 158, 0.1);  /* 雾带 */
+    --grain-x: 2.6rem;         /* 后墙纹理的横向间距 */
+}
+
+/* ★ 这里只给 position 和 pointer-events，**不能写 inset: 0** ——
+   `.scene-art > div` 的特异度 (0,1,1) 高于 `.art-xxx` (0,1,0)，
+   一旦在这里写了 inset，下面每一条 `.art-xxx` 的定位就全部失效，
+   七层会一起铺满整个窗口（墙与地的分界线消失）。各层自己声明 inset。 */
+.scene-art > div {
+    position: absolute;
+    pointer-events: none;
+}
+
+/* ---------------------------------------------------------------------------
+   ① 后墙 —— 台上一块被灯打亮的平面
+   ---------------------------------------------------------------------------
+   ★ 三段式：顶部最暗（被拱楣的阴影罩住）→ 中段最亮（人物背后）→
+     下缘重新收暗（越靠近墙脚线，光越弱）。
+     再加上一团径向的主光，落在 --key-x / --key-y。
+   ★ ::before 是墙面的**竖向纹理**（木板 / 石缝），::after 是四角压深。
+     纹理间距用 --grain-x，各场景自己给（酒馆是窄木板，遗迹是宽石缝）。 */
+.art-far {
+    inset: 0 0 22% 0;                       /* 墙到 78% 的墙脚线为止 */
+    background:
+        /* ③ 光核：小、烈、正落在人物躯干上 */
+        radial-gradient(ellipse 22% 26% at var(--key-x) var(--key-y),
+            var(--hot) 0%, transparent 64%),
+        /* ② 余晖：大而弱，把周围一圈稍稍带起来 */
+        radial-gradient(ellipse 58% 66% at var(--key-x) 68%,
+            var(--hot-2) 0%, transparent 80%),
+        /* ① 底色：上黑 → 中暖 → 下更黑，暖色只占中段一条 */
+        linear-gradient(180deg,
+            var(--far-top) 0%, var(--far-mid) 38%, var(--far-mid) 56%,
+            var(--far-low) 88%, #040302 100%);
+}
+
+.art-far::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+        /* 两种周期的竖纹叠在一起 —— 单一周期会排成"方格纸"，
+           两个不同的周期叠出来才有手绘木板的参差 */
+        repeating-linear-gradient(90deg,
+            rgba(0, 0, 0, 0.2) 0 0.1rem, transparent 0.1rem var(--grain-x)),
+        repeating-linear-gradient(90deg,
+            rgba(0, 0, 0, 0.1) 0 0.08rem, transparent 0.08rem calc(var(--grain-x) * 3.1)),
+        repeating-linear-gradient(180deg,
+            rgba(0, 0, 0, 0.08) 0 0.09rem, transparent 0.09rem 9.6rem);
+}
+
+.art-far::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+        /* 左右两侧压成真正的黑：中间那一竖才是台，两侧是台外 */
+        linear-gradient(90deg,
+            rgba(3, 2, 1, 0.94) 0%, rgba(3, 2, 1, 0.5) 9%,
+            transparent 26%, transparent 74%,
+            rgba(3, 2, 1, 0.5) 91%, rgba(3, 2, 1, 0.94) 100%),
+        radial-gradient(circle 24rem at 0% 0%, rgba(4, 2, 1, 0.9), transparent 62%),
+        radial-gradient(circle 24rem at 100% 0%, rgba(4, 2, 1, 0.9), transparent 62%),
+        linear-gradient(180deg, rgba(3, 2, 1, 0.9) 0%, transparent 30%);
+}
+
+/* ---------------------------------------------------------------------------
+   ② 建筑骨架 —— 把开口框成"舞台"的横梁与壁柱
+   ---------------------------------------------------------------------------
+   四条边用四个 linear-gradient 一次画完，比四个元素省事，也不会互相错位。
+   横梁下缘留一道极窄的暖色反光：木梁被台上的灯从下面照到的那一条亮边 ——
+   有了它，横梁才是一根"梁"，而不是屏幕顶上的一条黑边。 */
+.art-arch {
+    inset: 0;
+    background:
+        linear-gradient(180deg,
+            var(--arch) 0 15%,
+            rgba(255, 208, 140, 0.09) 15% 15.6%,
+            transparent 15.6%),
+        linear-gradient(90deg,
+            var(--arch) 0 8%, rgba(255, 208, 140, 0.06) 8% 8.4%, transparent 8.4%),
+        linear-gradient(270deg,
+            var(--arch) 0 8%, rgba(255, 208, 140, 0.06) 8% 8.4%, transparent 8.4%);
+}
+
+/* ---------------------------------------------------------------------------
+   ③ 中景道具 —— 每张场景最认得出的一件东西
+   ---------------------------------------------------------------------------
+   位置一律**让开画面正中**：中间那一竖是人物站的地方，道具压上去就打架。
+   所以六件道具全部落在左右两侧的 0–32% / 68–100% 里。
+   形状由各场景自己写（见下面六节）。 */
+.art-mid {
+    inset: auto;
+    bottom: 22%;
+    left: 3%;
+    width: 30%;
+    height: 34%;
+    background: linear-gradient(180deg, #241608, #0d0803);
+    box-shadow: 0 0 2rem rgba(0, 0, 0, 0.7);
+}
+
+/* ---------------------------------------------------------------------------
+   ④ 地面 —— 从墙脚线向台唇铺开
+   ---------------------------------------------------------------------------
+   ★ 靠墙那一侧亮（灯打在墙根），靠观众这一侧黑（光照范围之外就是黑的）。
+   ★ ::before 是几道横向的板缝：间距越往下越大，就有了"往近处铺开"的味道
+     —— 不需要真的写 perspective。 */
+.art-floor {
+    inset: 78% 0 0 0;
+    background:
+        linear-gradient(180deg, var(--floor-a) 0%, var(--floor-b) 52%, #040302 100%);
+}
+
+.art-floor::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+        linear-gradient(180deg,
+            transparent 0 14%, rgba(0, 0, 0, 0.34) 14% 15.4%, transparent 15.4%),
+        linear-gradient(180deg,
+            transparent 0 34%, rgba(0, 0, 0, 0.4) 34% 36%, transparent 36%),
+        linear-gradient(180deg,
+            transparent 0 58%, rgba(0, 0, 0, 0.46) 58% 61%, transparent 61%),
+        repeating-linear-gradient(90deg,
+            rgba(0, 0, 0, 0.2) 0 0.1rem, transparent 0.1rem 5.2rem);
+}
+
+/* 墙脚线：墙与地交接的那一道暗缝 */
+.art-floor::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 0.22rem;
+    background: rgba(0, 0, 0, 0.82);
+    box-shadow: 0 0.3rem 1rem rgba(0, 0, 0, 0.7);
+}
+
+/* ---------------------------------------------------------------------------
+   ⑤ 近景杂物 —— 压在两下角的一大块黑
+   ---------------------------------------------------------------------------
+   ★ 这是"前景 / 中景 / 背景"三段里的**前景**：一块几乎全黑、只在上缘有
+     一道边缘光的剪影，压在画面的下角。它比任何暗角都更能说明"镜头在
+     台下的观众席里"。形状各场景自己写。 */
+.art-props {
+    inset: auto 0 0 0;
+    height: 15%;
+    background: linear-gradient(180deg, rgba(4, 2, 1, 0.9), #030201 62%);
+    box-shadow: 0 -0.6rem 2rem rgba(0, 0, 0, 0.8);
+}
+
+.art-props::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 0.16rem;
+    background: linear-gradient(90deg,
+        transparent, rgba(255, 196, 120, 0.3) 22%,
+        rgba(255, 196, 120, 0.34) 50%, rgba(255, 196, 120, 0.3) 78%, transparent);
+}
+
+/* ---------------------------------------------------------------------------
+   ⑥ 光池 —— 全场最亮的那一处
+   ---------------------------------------------------------------------------
+   两团叠加：主光源本身（在 --key-x/--key-y）＋ 灯落在台面上的一圈。
+   都用 screen 混合，于是它们只提亮、不改变底下的色相。 */
+.art-glow {
+    inset: 0;
+    background:
+        radial-gradient(ellipse 26% 30% at var(--key-x) var(--key-y),
+            var(--key) 0%, transparent 68%),
+        radial-gradient(ellipse 56% 26% at var(--key-x) 96%,
+            var(--key) 0%, transparent 74%);
+    mix-blend-mode: screen;
+}
+
+/* ---------------------------------------------------------------------------
+   ⑦ 雾带 —— 贴地的一层横向薄雾
+   ---------------------------------------------------------------------------
+   ★ 雾一定要**贴地**（下缘压在地平线附近），飘在半空的雾会让画面变脏。
+   ★ 顺带把地平线上那道最硬的墙脚线糊掉一点 —— 这是它第二个用处。 */
+.art-haze {
+    inset: 0;
+    background:
+        linear-gradient(180deg, transparent 56%, var(--haze) 76%, transparent 92%),
+        linear-gradient(180deg, transparent 66%, rgba(255, 200, 140, 0.05) 82%, transparent 96%);
+}
+
+/* ---------------------------------------------------------------------------
+   ★ 压深层（6 张场景共用）
+   ---------------------------------------------------------------------------
+   mix-blend-mode 只能取一个值（它作用于整个元素，不是逐层），所以这里
+   统一用 multiply 做"压深"，颗粒质感另开一层（.layer-scene::after）。 */
+.scene-art::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 7;
+    pointer-events: none;
+    background:
+        radial-gradient(circle 22rem at 0% 0%, rgba(4, 2, 1, 0.6), transparent 68%),
+        radial-gradient(circle 22rem at 100% 0%, rgba(4, 2, 1, 0.6), transparent 68%),
+        radial-gradient(circle 24rem at 0% 100%, rgba(4, 2, 1, 0.72), transparent 70%),
+        radial-gradient(circle 24rem at 100% 100%, rgba(4, 2, 1, 0.72), transparent 70%),
+        linear-gradient(180deg, rgba(4, 2, 1, 0.4) 0%, transparent 14%),
+        linear-gradient(0deg, rgba(4, 2, 1, 0.5) 0%, transparent 18%);
+    mix-blend-mode: multiply;
+}
+
+/* ---------------------------------------------------------------------------
+   ★ 统一调色层（盖在整张布景之上，连图片素材一起管）
+   ---------------------------------------------------------------------------
+   色温统一 + 胶片颗粒：一组极细的斜线，让画面有"手绘 / 旧胶片"的质感，
+   而不是一眼就能看出是 CSS 矢量渐变。 */
+.layer-scene::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+        repeating-linear-gradient(37deg,
+            rgba(255, 236, 200, 0.03) 0 0.07rem, transparent 0.07rem 0.32rem),
+        repeating-linear-gradient(-37deg,
+            rgba(0, 0, 0, 0.06) 0 0.07rem, transparent 0.07rem 0.36rem),
+        linear-gradient(180deg, rgba(58, 40, 18, 0.16), rgba(12, 8, 4, 0.14));
+    z-index: 9;
+}
+
+/* 换场景时的淡入淡出：JS 给 .scene-art 加一次性 class 触发 */
+.scene-art.fading::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: #000;
+    animation: scene-fade 0.5s ease-out forwards;
+    z-index: 10;
+}
+
+@keyframes scene-fade {
+    from { opacity: 0.85; }
+    to   { opacity: 0; }
+}
+
+/* 图片槽位：把 scenes/<scene_id>.png 放进去就会盖在 CSS 画的布景之上。
+   JS 加载失败时会把这个元素移除，于是自然回退到 CSS 画面。
+   ★ 舞台开口的有效比例约 58:26 ≈ 2.23:1（比 16:9 更扁），
+     object-fit: cover 会裁掉上下 —— 出图时请把人头以上的天空留少一点。
+   ★ 滤镜压得更狠一点（更暗、更暖、更旧），保证照片与整体色调融合。 */
+.art-photo {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    z-index: 8;
+    filter: brightness(0.58) saturate(0.72) sepia(0.26) contrast(1.08);
+}
+
+
+/* ===========================================================================
+   ① 醉月酒馆 —— 深夜木梁、吧台烛台、暖黄局部烛光
+   ===========================================================================
+   主光：吧台上一排烛火（--key-x 50%，z 46%）
+   中景：左侧一段吧台（柜台 + 台上的酒壶），让开中间的人物
+   =========================================================================== */
+.scene-art[data-scene="tavern"] {
+    background: #0d0804;
+    --far-top: #0a0503;
+    --far-mid: #4a2c12;
+    --far-low: #140b05;
+    --hot: rgba(255, 186, 104, 0.5);
+    --hot-2: rgba(198, 126, 54, 0.17);
+    --arch: rgba(5, 3, 1, 0.95);
+    --floor-a: #2e1d0c;
+    --floor-b: #0b0704;
+    --key: rgba(255, 186, 100, 0.3);
+    --key-y: 48%;
+    --haze: rgba(214, 190, 146, 0.1);
+    --grain-x: 2.2rem;                     /* 酒馆是细木板墙 */
+}
+
+/* 中景：一段吧台。台面那道暖边就是"灯打在台面上" */
+.scene-art[data-scene="tavern"] .art-mid {
+    left: 0;
+    bottom: 22%;
+    width: 28%;
+    height: 20%;
+    border-radius: 0 0.3rem 0 0;
+    background:
+        linear-gradient(180deg,
+            rgba(255, 198, 116, 0.24) 0 2%, transparent 2%),
+        linear-gradient(180deg, #3a2410 0%, #1b1007 62%, #0b0603 100%);
+}
+
+/* 吧台后面那排酒瓶的剪影：一排高低不一的小竖条 */
+.scene-art[data-scene="tavern"] .art-mid::before {
+    content: "";
+    position: absolute;
+    left: 8%;
+    right: 8%;
+    bottom: 100%;
+    height: 4.6rem;
+    background:
+        linear-gradient(90deg,
+            transparent 0 4%, #0e0803 4% 9%, transparent 9% 13%,
+            #0e0803 13% 17%, transparent 17% 22%,
+            #0e0803 22% 28%, transparent 28% 34%,
+            #0e0803 34% 38%, transparent 38% 46%,
+            #0e0803 46% 51%, transparent 51% 57%,
+            #0e0803 57% 63%, transparent 63% 71%,
+            #0e0803 71% 75%, transparent 75% 82%,
+            #0e0803 82% 87%, transparent 87%);
+}
+
+/* ★ 第二件道具：右侧梁上垂下来的一盏吊灯。
+   舞台窗有 58rem 宽，人物只占中间 ~9rem，右侧会空掉一半 ——
+   一件挂在半空的灯正好把右半边压住，而且它本身就是第二个光源。
+
+   ★★ 铁链与灯罩（**深色**）必须挂在 .art-arch 上，不能挂在 .art-glow 上 ——
+     .art-glow 整层是 mix-blend-mode: screen，screen 混合对黑色像素等于
+     "什么都不做"，画在上面的深色形状会整片消失，只剩一团没有来历的光斑。
+     只有"亮"的部分（下沿那道高光、罩子周围的光晕）才放 .art-glow。 */
+.scene-art[data-scene="tavern"] .art-arch::after {
+    content: "";
+    position: absolute;
+    right: 12%;
+    top: 14%;
+    width: 7rem;
+    height: 9rem;
+    background:
+        /* 灯罩：一个上宽下窄的黑色锥，挂在链条末端 */
+        radial-gradient(ellipse 50% 17% at 50% 74%,
+            #1c1006 0 58%, transparent 70%),
+        /* 吊链：从梁上垂到罩子 */
+        linear-gradient(180deg, #090502, #090502) 50% 0 / 0.14rem 5.2rem no-repeat;
+}
+
+.scene-art[data-scene="tavern"] .art-glow::before {
+    content: "";
+    position: absolute;
+    right: 12%;
+    top: 8.6rem;
+    width: 7rem;
+    height: 7rem;
+    background:
+        /* 灯罩下沿那道最亮的高光 */
+        radial-gradient(ellipse 34% 9% at 50% 38%,
+            rgba(255, 236, 184, 0.95), transparent 74%),
+        /* 罩子周围散开的一团暖光 */
+        radial-gradient(ellipse 80% 46% at 50% 40%,
+            rgba(255, 178, 86, 0.28), transparent 78%);
+}
+
+/* 近景：右下角一只酒桶的桶肩 */
+.scene-art[data-scene="tavern"] .art-props::after {
+    content: "";
+    position: absolute;
+    right: 6%;
+    bottom: 0;
+    width: 12%;
+    height: 78%;
+    border-radius: 44% 44% 0 0 / 26% 26% 0 0;
+    background: linear-gradient(180deg, #1a0f05, #070402);
+    box-shadow: inset 0 0.12rem 0 rgba(255, 190, 110, 0.22);
+}
+
+
+/* ===========================================================================
+   ② 老张的铺子（铁匠铺）—— 炉膛橙红、铁砧、火星
+   ===========================================================================
+   主光：右侧炉膛（--key-x 74%），是六张里最烈的一处
+   中景：右侧铁砧与炉台；左侧留空给人物
+   =========================================================================== */
+.scene-art[data-scene="forge"] {
+    background: #0a0603;
+    --far-top: #090402;
+    --far-mid: #522509;
+    --far-low: #120803;
+    --hot: rgba(255, 138, 46, 0.55);
+    --hot-2: rgba(214, 88, 26, 0.2);
+    --arch: rgba(4, 2, 1, 0.96);
+    --floor-a: #33190a;
+    --floor-b: #0a0503;
+    --key: rgba(255, 136, 48, 0.38);
+    --key-x: 74%;
+    --key-y: 52%;
+    --haze: rgba(255, 176, 120, 0.12);
+    --grain-x: 3.6rem;                     /* 铁匠铺是粗木柱 + 土墙 */
+}
+
+/* 中景：右侧的炉台与铁砧 */
+.scene-art[data-scene="forge"] .art-mid {
+    left: auto;
+    right: 2%;
+    bottom: 22%;
+    width: 26%;
+    height: 26%;
+    background:
+        radial-gradient(ellipse 62% 46% at 58% 34%,
+            rgba(255, 154, 58, 0.5) 0%, transparent 74%),
+        linear-gradient(180deg, #2c1508 0%, #150a04 66%, #080402 100%);
+}
+
+/* 炉膛口：一团跳动的亮 */
+.scene-art[data-scene="forge"] .art-mid::before {
+    content: "";
+    position: absolute;
+    left: 34%;
+    bottom: 40%;
+    width: 44%;
+    height: 40%;
+    border-radius: 46% 46% 30% 30% / 54% 54% 26% 26%;
+    background: radial-gradient(ellipse at 50% 70%,
+        rgba(255, 214, 132, 0.9) 0%, rgba(255, 128, 40, 0.6) 42%, transparent 78%);
+    mix-blend-mode: screen;
+    animation: forge-flicker 2.6s ease-in-out infinite;
+}
+
+/* 铁砧：炉台左前方的一个剪影 */
+.scene-art[data-scene="forge"] .art-mid::after {
+    content: "";
+    position: absolute;
+    left: -22%;
+    bottom: -6%;
+    width: 42%;
+    height: 30%;
+    border-radius: 18% 18% 8% 8% / 40% 40% 12% 12%;
+    background: linear-gradient(180deg, #150c06, #060302);
+    box-shadow: inset 0 0.1rem 0 rgba(255, 170, 90, 0.3);
+}
+
+@keyframes forge-flicker {
+    0%, 100% { opacity: 0.86; transform: scaleY(1); }
+    38%      { opacity: 1;    transform: scaleY(1.06); }
+    62%      { opacity: 0.78; transform: scaleY(0.95); }
+}
+
+
+/* ===========================================================================
+   ③ 塞拉的书房 —— 高窗冷光、书架、一支将尽的蜡烛
+   ===========================================================================
+   主光：左侧高窗漏进来的月光（--key-x 26%），冷而薄
+   中景：右侧一整面书架，与左侧的冷光形成对峙
+   =========================================================================== */
+.scene-art[data-scene="study"] {
+    background: #0a0906;
+    --far-top: #080703;
+    --far-mid: #453c21;
+    --far-low: #100e07;
+    --hot: rgba(214, 202, 156, 0.44);
+    --hot-2: rgba(150, 138, 96, 0.15);
+    --arch: rgba(5, 4, 2, 0.95);
+    --floor-a: #2a2416;
+    --floor-b: #090805;
+    --key: rgba(198, 208, 206, 0.26);
+    --key-x: 26%;
+    --key-y: 34%;
+    --haze: rgba(198, 200, 194, 0.09);
+    --grain-x: 1.4rem;                     /* 书房是细木护墙板 */
+}
+
+/* 高窗：左侧一竖条冷光 —— 六张里唯一一处冷光源 */
+.scene-art[data-scene="study"] .art-arch::before {
+    content: "";
+    position: absolute;
+    left: 12%;
+    top: 15%;
+    width: 13%;
+    height: 42%;
+    border-radius: 6.2rem 6.2rem 0 0 / 3.4rem 3.4rem 0 0;
+    background:
+        linear-gradient(180deg,
+            rgba(202, 222, 230, 0.34) 0%, rgba(150, 176, 186, 0.16) 62%,
+            transparent 100%);
+    box-shadow: 0 0 4rem rgba(160, 196, 208, 0.22);
+}
+
+/* 中景：右侧一整面书架 */
+.scene-art[data-scene="study"] .art-mid {
+    left: auto;
+    right: 0;
+    bottom: 22%;
+    width: 30%;
+    height: 52%;
+    border-radius: 0.3rem 0 0 0;
+    background:
+        repeating-linear-gradient(180deg,
+            #150f07 0 0.34rem, transparent 0.34rem 4.6rem),
+        linear-gradient(90deg, #100b05, #1d1409 40%, #0b0704);
+    box-shadow: inset 0.5rem 0 1.4rem rgba(0, 0, 0, 0.8);
+}
+
+/* 书：书架上参差的一排 */
+.scene-art[data-scene="study"] .art-mid::before {
+    content: "";
+    position: absolute;
+    inset: 0.5rem 0.6rem;
+    background:
+        repeating-linear-gradient(90deg,
+            transparent 0 0.18rem, rgba(0, 0, 0, 0.5) 0.18rem 0.24rem,
+            transparent 0.24rem 0.5rem),
+        repeating-linear-gradient(180deg,
+            rgba(96, 70, 34, 0.5) 0 1.8rem, transparent 1.8rem 4.6rem);
+}
+
+/* 左前方：一张书桌的一角 */
+.scene-art[data-scene="study"] .art-props::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 26%;
+    height: 60%;
+    background: linear-gradient(180deg, #150e07, #060403);
+    box-shadow: inset 0 0.12rem 0 rgba(220, 206, 160, 0.2);
+}
+
+
+/* ===========================================================================
+   ④ 迷雾广场 —— 冷蓝月光、薄雾、远处的屋顶轮廓
+   ===========================================================================
+   主光：右上方一轮被云遮住的冷月（--key-x 68%，--key-y 22%）
+   中景：左前方一口水井；远景是屋顶的锯齿线
+   =========================================================================== */
+.scene-art[data-scene="plaza"] {
+    background: #060a0d;
+    --far-top: #05090d;
+    --far-mid: #2c4252;
+    --far-low: #0b1319;
+    --hot: rgba(166, 202, 228, 0.42);
+    --hot-2: rgba(96, 134, 164, 0.18);
+    --arch: rgba(3, 5, 7, 0.95);
+    --floor-a: #1d2a32;
+    --floor-b: #05080a;
+    --key: rgba(148, 188, 216, 0.26);
+    --key-x: 68%;
+    --key-y: 22%;
+    --haze: rgba(180, 196, 204, 0.14);     /* 广场的雾最重 */
+    --grain-x: 4.4rem;                     /* 广场是石块墙 */
+}
+
+/* 月亮：被云遮住的一团冷光 */
+.scene-art[data-scene="plaza"] .art-glow::after {
+    content: "";
+    position: absolute;
+    left: 62%;
+    top: 8%;
+    width: 9rem;
+    height: 9rem;
+    border-radius: 50%;
+    background: radial-gradient(circle,
+        rgba(214, 232, 244, 0.5) 0 18%, rgba(150, 184, 206, 0.2) 42%, transparent 74%);
+}
+
+/* 远景屋顶的锯齿线：沿地平线排开的一排剪影 */
+.scene-art[data-scene="plaza"] .art-far::after {
+    background:
+        linear-gradient(180deg,
+            transparent 0 74%,
+            rgba(3, 5, 7, 0.92) 74% 100%),
+        radial-gradient(circle 22rem at 0% 0%, rgba(4, 6, 8, 0.8), transparent 66%),
+        radial-gradient(circle 22rem at 100% 0%, rgba(4, 6, 8, 0.8), transparent 66%);
+    clip-path: polygon(
+        0 100%, 0 78%, 7% 74%, 12% 80%, 19% 70%, 26% 82%, 33% 76%,
+        41% 84%, 49% 74%, 57% 83%, 65% 76%, 73% 85%, 81% 74%, 89% 82%,
+        96% 76%, 100% 84%, 100% 100%);
+}
+
+/* 中景：左前方一口水井 */
+.scene-art[data-scene="plaza"] .art-mid {
+    left: 5%;
+    bottom: 22%;
+    width: 17%;
+    height: 18%;
+    border-radius: 50% 50% 12% 12% / 34% 34% 10% 10%;
+    background:
+        linear-gradient(180deg, #223038 0%, #101819 62%, #070c0d 100%);
+    box-shadow: inset 0 0.14rem 0 rgba(178, 208, 226, 0.28);
+}
+
+/* 近景左下：一段矮墙 */
+.scene-art[data-scene="plaza"] .art-props::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 34%;
+    height: 66%;
+    background: linear-gradient(180deg, #131a1f, #05080a);
+    box-shadow: inset 0 0.12rem 0 rgba(180, 206, 224, 0.22);
+}
+
+
+/* ===========================================================================
+   ⑤ 小镇北门 —— 门楼火把、吊闸、夜
+   ===========================================================================
+   主光：门洞两侧的火把（--key-x 50%，--key-y 40%），暖橙
+   中景：正中偏后的门洞（这一张唯一一个敢放在中间的道具 —— 因为它就是
+         一扇"门"，人物是**站在门前**的，道具在人物身后而不是身边）
+   =========================================================================== */
+.scene-art[data-scene="town_gate"] {
+    background: #07070a;
+    --far-top: #060607;
+    --far-mid: #3f2d19;
+    --far-low: #0d0b09;
+    --hot: rgba(255, 172, 84, 0.48);
+    --hot-2: rgba(196, 116, 44, 0.17);
+    --arch: rgba(3, 3, 4, 0.96);
+    --floor-a: #2b2116;
+    --floor-b: #070605;
+    --key: rgba(255, 172, 84, 0.3);
+    --key-y: 40%;
+    --haze: rgba(200, 184, 156, 0.1);
+    --grain-x: 5.6rem;                     /* 城门是城砖 */
+}
+
+/* 门洞：正中一条比别处亮的窄拱 —— 门外的夜色漏进来 */
+.scene-art[data-scene="town_gate"] .art-mid {
+    left: 50%;
+    bottom: 22%;
+    width: 22%;
+    height: 46%;
+    transform: translateX(-50%);
+    border-radius: 8rem 8rem 0 0 / 5rem 5rem 0 0;
+    background:
+        linear-gradient(180deg,
+            rgba(96, 108, 120, 0.3) 0%, rgba(48, 56, 66, 0.16) 54%,
+            rgba(12, 14, 18, 0.5) 100%);
+    box-shadow: inset 0 0 2.4rem rgba(0, 0, 0, 0.7);
+}
+
+/* 吊闸：门洞里一格一格的黑 */
+.scene-art[data-scene="town_gate"] .art-mid::before {
+    content: "";
+    position: absolute;
+    inset: 12% 16% 0;
+    background:
+        repeating-linear-gradient(90deg,
+            rgba(3, 3, 4, 0.94) 0 0.16rem, transparent 0.16rem 2.6rem),
+        repeating-linear-gradient(180deg,
+            rgba(3, 3, 4, 0.94) 0 0.16rem, transparent 0.16rem 4.2rem);
+}
+
+/* ★ 两支火把的**实体**（托架 + 火把杆）—— 原来只画了那两团光，
+   于是画面上浮着两个没有来历的光斑。深色部分挂在 .art-arch 上
+   （.art-glow 是 screen 混合层，画深色等于没画）。 */
+.scene-art[data-scene="town_gate"] .art-arch::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 26%;
+    width: 26rem;
+    height: 4rem;
+    margin-left: -13rem;
+    background:
+        linear-gradient(180deg, #0d0805, #060402) 17.9% 46% / 0.44rem 100% no-repeat,
+        linear-gradient(180deg, #0d0805, #060402) 81.9% 46% / 0.44rem 100% no-repeat,
+        radial-gradient(ellipse 7% 34% at 18.2% 30%, #120a05 0 60%, transparent 68%),
+        radial-gradient(ellipse 7% 34% at 82.2% 30%, #120a05 0 60%, transparent 68%);
+}
+
+/* 两支火把：门洞左右各一团跳动的暖光 */
+.scene-art[data-scene="town_gate"] .art-glow::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 26%;
+    width: 26rem;
+    height: 7rem;
+    margin-left: -13rem;
+    background:
+        radial-gradient(circle 1.5rem at 18% 50%,
+            rgba(255, 206, 128, 0.75) 0%, rgba(255, 140, 50, 0.3) 44%, transparent 76%),
+        radial-gradient(circle 1.5rem at 82% 50%,
+            rgba(255, 206, 128, 0.75) 0%, rgba(255, 140, 50, 0.3) 44%, transparent 76%);
+    animation: forge-flicker 3.1s ease-in-out infinite;
+}
+
+
+/* ===========================================================================
+   ⑥ 遗迹之门 —— 幽绿符文光、断柱、荒草
+   ===========================================================================
+   主光：左侧一根立石上的符文（--key-x 34%），幽绿，是六张里唯一的冷绿
+   中景：立石群；最黑的一张
+   =========================================================================== */
+.scene-art[data-scene="ruins_gate"] {
+    background: #040806;
+    --far-top: #030705;
+    --far-mid: #1d3b2b;
+    --far-low: #07100b;
+    --hot: rgba(108, 232, 182, 0.4);
+    --hot-2: rgba(56, 140, 108, 0.16);
+    --arch: rgba(2, 4, 3, 0.96);
+    --floor-a: #14251c;
+    --floor-b: #040705;
+    --key: rgba(96, 222, 172, 0.28);
+    --key-x: 34%;
+    --key-y: 38%;
+    --haze: rgba(150, 200, 180, 0.1);
+    --grain-x: 6.4rem;                     /* 遗迹是整块的石砌 */
+}
+
+/* 中景：三根高矮不一的立石 */
+.scene-art[data-scene="ruins_gate"] .art-mid {
+    left: 6%;
+    bottom: 22%;
+    width: 8%;
+    height: 44%;
+    border-radius: 10% 10% 0 0 / 5% 5% 0 0;
+    /* ★ 立石必须比墙**暗**。原来用了和 --far-mid 几乎同值的 #1d3227，
+       结果石头和墙糊成一片，只剩亮边——远看像几块玻璃板。
+       改成近黑之后才是"被符文光照着的墙前面戳着几块石头"。 */
+    background: linear-gradient(180deg, #101d16 0%, #060c09 58%, #020403 100%);
+    box-shadow: inset 0.16rem 0 0 rgba(120, 220, 180, 0.34);
+}
+
+.scene-art[data-scene="ruins_gate"] .art-mid::before,
+.scene-art[data-scene="ruins_gate"] .art-mid::after {
+    content: "";
+    position: absolute;
+    bottom: 0;
+    border-radius: 10% 10% 0 0 / 5% 5% 0 0;
+    background: linear-gradient(180deg, #0d1811 0%, #050a07 58%, #020403 100%);
+    box-shadow: inset 0.16rem 0 0 rgba(120, 220, 180, 0.26);
+}
+
+.scene-art[data-scene="ruins_gate"] .art-mid::before {
+    left: 150%;
+    width: 82%;
+    height: 74%;
+}
+
+.scene-art[data-scene="ruins_gate"] .art-mid::after {
+    left: 300%;
+    width: 110%;
+    height: 118%;
+    opacity: 0.9;
+}
+
+/* 符文：立石上那一道幽绿的光 */
+.scene-art[data-scene="ruins_gate"] .art-glow::after {
+    content: "";
+    position: absolute;
+    left: 8%;
+    top: 32%;
+    width: 1.1rem;
+    height: 5.6rem;
+    border-radius: 40%;
+    background:
+        repeating-linear-gradient(180deg,
+            rgba(148, 255, 208, 0.9) 0 0.2rem, transparent 0.2rem 0.62rem);
+    box-shadow: 0 0 2.6rem rgba(96, 232, 178, 0.66);
+    animation: rune-breathe 4.4s ease-in-out infinite;
+}
+
+/* 近景：左下角一堆碎石 */
+.scene-art[data-scene="ruins_gate"] .art-props::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 30%;
+    height: 72%;
+    background: linear-gradient(180deg, #101c15, #040705);
+    clip-path: polygon(0 100%, 0 46%, 16% 22%, 38% 40%, 58% 12%, 82% 44%, 100% 30%, 100% 100%);
+}
+
+@keyframes rune-breathe {
+    0%, 100% { opacity: 0.5; }
+    46%      { opacity: 1; }
+}
+
+
+
+/* ★ 第二件道具：左侧墙上的工具架（横杆 + 一排长短不一的铁钳铁条）。
+   炉膛在右，左侧空着 —— 一排垂下来的暗色工具正好补上左边。
+   ★ 深色剪影只放 .art-arch（同理：.art-glow 是 screen 混合层，画深色等于没画）。 */
+.scene-art[data-scene="forge"] .art-arch::after {
+    content: "";
+    position: absolute;
+    left: 9%;
+    top: 20%;
+    width: 22%;
+    height: 11rem;
+    background:
+        linear-gradient(90deg, #0a0503, #0a0503) 0.20rem 0.20rem / 0.20rem 8.0rem no-repeat,
+        linear-gradient(90deg, #0a0503, #0a0503) 1.60rem 0.20rem / 0.26rem 5.4rem no-repeat,
+        linear-gradient(90deg, #0a0503, #0a0503) 3.00rem 0.20rem / 0.20rem 9.2rem no-repeat,
+        linear-gradient(90deg, #0a0503, #0a0503) 4.40rem 0.20rem / 0.30rem 4.2rem no-repeat,
+        linear-gradient(90deg, #0a0503, #0a0503) 5.90rem 0.20rem / 0.20rem 7.0rem no-repeat,
+        linear-gradient(90deg, #0a0503, #0a0503) 7.20rem 0.20rem / 0.24rem 6.0rem no-repeat,
+        linear-gradient(90deg, #0a0503, #0a0503) 8.60rem 0.20rem / 0.20rem 8.6rem no-repeat,
+        /* 横杆本身，上缘留一道被炉火扫到的反光 */
+        linear-gradient(180deg, #3a1e0a 0 22%, #150a04 22%) 0 0 / 100% 0.20rem no-repeat;
+}
+
+/* ★ 第二件道具：左侧一架靠着书架的矮梯。
+   高窗的冷光在左上，梯子在左下，一冷一暖把左半边撑住。 */
+.scene-art[data-scene="study"] .art-arch::after {
+    content: "";
+    position: absolute;
+    left: 30%;
+    top: 30%;
+    width: 5.2%;
+    height: 46%;
+    background: repeating-linear-gradient(180deg,
+        #170f07 0 0.24rem, transparent 0.24rem 2.1rem);
+    box-shadow:
+        inset 0.14rem 0 0 rgba(214, 200, 152, 0.18),
+        0.3rem 0 0.9rem rgba(0, 0, 0, 0.6);
+    transform: rotate(4deg);
+    transform-origin: 50% 100%;
+}
+
+/* ★ 第二件道具：右侧一盏路灯 —— 广场是唯一一张有第二个人造光源的，
+   一点暖黄落在冷蓝的夜色里，冷暖对比立刻出来。 */
+.scene-art[data-scene="plaza"] .art-arch::after {
+    content: "";
+    position: absolute;
+    right: 22%;
+    top: 26%;
+    width: 0.2rem;
+    height: 48%;
+    background: linear-gradient(180deg, #0b1116, #05080b);
+}
+
+.scene-art[data-scene="plaza"] .art-glow::before {
+    content: "";
+    position: absolute;
+    right: 19.4%;
+    top: 24%;
+    width: 5.4rem;
+    height: 5.4rem;
+    border-radius: 40%;
+    background:
+        radial-gradient(circle 39% at 50% 48%,
+            rgba(255, 214, 146, 0.92) 0 42%, rgba(226, 156, 62, 0.4) 62%, transparent 80%);
+    box-shadow: 0 0 5rem rgba(255, 186, 96, 0.3);
+}
+
+/* ★ 第二件道具：左侧城门墙上垂下来的一面旗幡。
+   门洞在正中、火把在门洞两侧，左边的墙面还是空的 —— 补一面旗。 */
+.scene-art[data-scene="town_gate"] .art-arch::after {
+    content: "";
+    position: absolute;
+    left: 11%;
+    top: 15%;
+    width: 7%;
+    height: 34%;
+    background: linear-gradient(180deg, #3a1712 0%, #220d0a 62%, #0d0504 100%);
+    box-shadow: inset 0 -0.6rem 0 rgba(0, 0, 0, 0.5),
+                0.3rem 0.6rem 1.4rem rgba(0, 0, 0, 0.66);
+    /* 下缘剪成燕尾 */
+    clip-path: polygon(0 0, 100% 0, 100% 88%, 50% 100%, 0 88%);
+}
+
+/* ★ 第二件道具：右侧一道已经塌了半边的拱门。
+   立石群在左边，右边空着 —— 一道断拱把右边撑住，也交代了"这里曾经
+   是一座门"。 */
+.scene-art[data-scene="ruins_gate"] .art-arch::after {
+    content: "";
+    position: absolute;
+    right: 14%;
+    bottom: 22%;
+    width: 19%;
+    height: 44%;
+    background: linear-gradient(180deg, #16281e 0%, #0a140e 62%, #050a07 100%);
+    box-shadow: inset 0.2rem 0 0 rgba(120, 220, 180, 0.14);
+    /* 一道拱：外圈整圆挖掉，右边那半截再削掉 —— 断口 */
+    clip-path: polygon(
+        100% 100%, 62% 100%, 62% 44%, 46% 26%, 24% 20%, 6% 30%,
+        0 46%, 0 100%, 100% 100%);
+}
+
+/* ===========================================================================
+   装饰特效层：浮尘 / 火星 / 烛光 / 符文 / 雾带（由 JS 生成元素，见 js/scenes.js）
+   ===========================================================================
+   ★ 这些元素的位置由 CONFIG.AMBIENT 的百分比给出，所以换到 58×26 的
+     舞台窗之后**不需要改一行 JS** —— 百分比自动落进新窗口。
+     但绝对尺寸是按旧的全屏定的，所以下面把烛光与符文缩小一档。
+   =========================================================================== */
+.amb-fx {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+/* 浮尘 / 火星：从下往上飘的小亮点 */
+.amb-mote {
+    position: absolute;
+    width: 0.14rem;
+    height: 0.14rem;
+    border-radius: 50%;
+    opacity: 0;
+    animation: mote-rise linear infinite;
+}
+
+@keyframes mote-rise {
+    0%   { opacity: 0; transform: translate(0, 0); }
+    12%  { opacity: 0.85; }
+    80%  { opacity: 0.5; }
+    100% { opacity: 0; transform: translate(var(--dx, 1rem), -12rem); }
+}
+
+/* 烛火微光：画面上几团缓慢明灭的暖光（尺寸由 JS 内联给出） */
+.amb-candle {
+    position: absolute;
+    width: 6rem;
+    height: 6rem;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255, 178, 84, 0.26), transparent 68%);
+    mix-blend-mode: screen;
+    animation: candle-breathe 3.4s ease-in-out infinite;
+}
+
+@keyframes candle-breathe {
+    0%, 100% { opacity: 0.55; }
+    42%      { opacity: 1; }
+    68%      { opacity: 0.72; }
+}
+
+/* 符文：一个缓慢明灭的绿色符号框 */
+.amb-rune {
+    position: absolute;
+    width: 2rem;
+    height: 2rem;
+    border: 0.08rem solid rgba(104, 224, 174, 0.5);
+    border-radius: 0.2rem;
+    transform: rotate(45deg);
+    box-shadow:
+        0 0 1.2rem rgba(90, 220, 170, 0.42),
+        inset 0 0 0.7rem rgba(90, 220, 170, 0.28);
+    animation: rune-pulse 5.5s ease-in-out infinite;
+}
+
+.amb-rune::after {
+    content: "";
+    position: absolute;
+    inset: 0.42rem;
+    border: 0.06rem solid rgba(132, 242, 196, 0.46);
+    border-radius: 0.1rem;
+}
+
+@keyframes rune-pulse {
+    0%, 100% { opacity: 0.22; }
+    45%      { opacity: 0.85; }
+}
+
+/* 雾气带：一条横向缓慢横移的半透明带 */
+.amb-fog {
+    position: absolute;
+    left: -10%;
+    right: -10%;
+    height: 9rem;
+    background: linear-gradient(180deg, transparent, rgba(178, 190, 190, 0.14), transparent);
+    filter: blur(1.4rem);
+    animation: fog-drift 30s linear infinite;
+}
+
+@keyframes fog-drift {
+    from { transform: translateX(-6%); }
+    to   { transform: translateX(6%); }
+}

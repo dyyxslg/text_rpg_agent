@@ -1,0 +1,101 @@
+{
+  "version": "1.0",
+  "description": "任务配置。一条主线 + 两条支线。\n\n【解锁条件语法】与 clues.json 完全一致（any / all / not + 四种叶子条件），见 clues.json 顶部说明。\n\n【目标 objective 的 done 怎么判定】\n  目标本身不单独记状态：渲染任务面板时，逐个求值 objective.unlock，\n  满足即视为「已完成」。这样「做过的事」只有一份真相源（好感度/骰子记录/线索状态），\n  任务面板只是它们的一个视图，不会出现「任务说完成了但线索还没拿到」的矛盾。",
+  "quests": [
+    {
+      "quest_id": "quest_main",
+      "type": "main",
+      "title": "遗迹传闻的真相",
+      "description": "迷雾小镇的北门外立着一道塌了一半的拱门。两年里进去过的人，一个都没回来。镇上的人要么不说，要么说不知道。你得自己把这块拼图拼起来。",
+      "objectives": [
+        {
+          "objective_id": "obj_1",
+          "text": "向酒馆里的人打听北门外的传闻",
+          "unlock": { "type": "clue", "clue_id": "clue_rumor" }
+        },
+        {
+          "objective_id": "obj_2",
+          "text": "弄清楚两年前那批失踪者是怎么回事",
+          "unlock": { "type": "clue", "clue_id": "clue_roster" }
+        },
+        {
+          "objective_id": "obj_3",
+          "text": "找识字的人解读石柱上的刻痕",
+          "unlock": { "type": "clue", "clue_id": "clue_rubbing" }
+        },
+        {
+          "objective_id": "obj_4",
+          "text": "查清遗迹的真正来历",
+          "unlock": { "type": "clue", "clue_id": "clue_star" }
+        },
+        {
+          "objective_id": "obj_5",
+          "text": "让守卫队长马克斯放你出北门",
+          "unlock": {
+            "any": [
+              { "type": "dice", "action_type": "persuade", "min_outcome": "success", "npc_id": "npc_guard" },
+              { "type": "affinity", "npc_id": "npc_guard", "min": 61 }
+            ]
+          }
+        },
+        {
+          "objective_id": "obj_6",
+          "text": "带着关键线索，去见拱门外的老人",
+          "unlock": {
+            "all": [
+              { "type": "clue", "clue_id": "clue_roster" },
+              { "type": "clue", "clue_id": "clue_star" },
+              { "type": "clue", "clue_id": "clue_tunnel" },
+              { "type": "clue", "clue_id": "clue_rubbing" }
+            ]
+          }
+        }
+      ],
+      "ending": {
+        "guard": { "type": "clue", "clue_id": "clue_star" },
+        "text": "老人听你把三条线索一条条摆出来，第一次没有反问你。他把树枝插进土里，说：这地方本来不叫迷雾小镇，叫「门」。我守着它，是因为没法把它关上，只能等着有人弄清楚它什么时候开。你手里的那句「门开于雾散之时」——下一场大雾，就是明天早上。"
+      }
+    },
+    {
+      "quest_id": "quest_tunnel",
+      "type": "side",
+      "title": "莉莉的退路",
+      "description": "莉莉在广场那口干石井底下藏了条密道。她愿意让你知道这件事的那天，才算真正认下你这个朋友。",
+      "objectives": [
+        {
+          "objective_id": "obj_1",
+          "text": "赢得莉莉的信任",
+          "unlock": { "type": "affinity", "npc_id": "npc_thief", "min": 61 }
+        },
+        {
+          "objective_id": "obj_2",
+          "text": "和她一起找到密道的入口",
+          "unlock": { "type": "clue", "clue_id": "clue_tunnel" }
+        }
+      ]
+    },
+    {
+      "quest_id": "quest_caravan",
+      "type": "side",
+      "title": "艾琳的商队",
+      "description": "三年前一支往北境去的商队，从迷雾小镇出发后就没了下文。艾琳把靠窗那张桌子留了三年。",
+      "objectives": [
+        {
+          "objective_id": "obj_1",
+          "text": "让艾琳愿意跟你提起那支商队",
+          "unlock": { "type": "affinity", "npc_id": "npc_tavern", "min": 61 }
+        },
+        {
+          "objective_id": "obj_2",
+          "text": "从老张那里问到商队的徽记",
+          "unlock": {
+            "any": [
+              { "type": "clue", "clue_id": "clue_ember" },
+              { "type": "dice", "action_type": "trade", "min_outcome": "success", "npc_id": "npc_blacksmith" }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

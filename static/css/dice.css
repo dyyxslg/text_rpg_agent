@@ -1,0 +1,596 @@
+/* ===========================================================================
+   dice.css —— 判定骰子弹窗（第 ④ 层：最上层临时弹窗）
+   ===========================================================================
+   【需求原文】
+     · 触发判定时弹出骰子，带弹转动画
+     · 展示点数 + 判定等级（大失败 / 失败 / 普通成功 / 优秀成功 / 极致大成功）
+     · 弹窗统一规范：**羊皮纸 + 金属雕花边框**，悬浮在最上层，带外阴影
+     · 骰子与剧情事件弹窗，**所有场景一律同一套**（这里是那套规范的落点）
+
+   【动画节奏】共约 1.9 秒，分四拍（时间点写在 js/dice.js 里）：
+     0.00s  骰子落下、砸出屏幕震动，开始翻滚
+     1.05s  骰子定住、弹一下，点数锁定为**后端返回的真实点数**
+     1.25s  判定等级横幅砸下来
+     1.60s  好感度变化飘出
+     之后   自动收起（也可以点一下提前跳过）
+
+   为什么一定要"先翻滚再落定"而不是直接显示结果？
+     因为玩家在等的那 1 秒里，情绪是悬着的 —— 这就是判定类玩法的全部乐趣。
+     所以前端先拿到真实结果、再把它演成一个"未知"的过程。
+
+   ★ 本文件里所有类名与关键帧名字都由 js/dice.js 直接读写，
+     可以改外观，但**名字一个都不能动**：
+       .show  .rolling  .settled  .landed  .nat20  .nat1
+       .dice-verdict.<五档 outcome>   .dice-aff.up/.down/.same
+       #stage.shake     @keyframes stage-shake / die-tumble / die-settle
+                        ring-out / star-burst / verdict-in / fade-up
+   =========================================================================== */
+
+/* ---------------------------------------------------------------------------
+   遮罩与整屏震动
+   --------------------------------------------------------------------------- */
+#dice-overlay {
+    z-index: 85;                    /* 最上层：压过 HUD(20)、暗角(25)、特效(30) */
+    background:
+        radial-gradient(ellipse 46% 52% at 50% 50%, rgba(58, 40, 18, 0.34), transparent 74%),
+        radial-gradient(ellipse at 50% 50%, rgba(12, 8, 4, 0.68), rgba(4, 3, 2, 0.93));
+    backdrop-filter: blur(0.16rem);
+}
+
+/* 骰子落下瞬间的整屏震动 */
+#stage.shake {
+    animation: stage-shake 0.42s ease-out;
+}
+
+@keyframes stage-shake {
+    0%   { transform: translate(0, 0); }
+    12%  { transform: translate(-0.35rem, 0.2rem); }
+    26%  { transform: translate(0.3rem, -0.18rem); }
+    44%  { transform: translate(-0.2rem, 0.12rem); }
+    66%  { transform: translate(0.12rem, -0.06rem); }
+    100% { transform: translate(0, 0); }
+}
+
+/* ---------------------------------------------------------------------------
+   弹窗本体：羊皮纸 + 金属雕花边框
+   ---------------------------------------------------------------------------
+   结构（全用伪元素，HTML 里的 class 一个都不加）：
+     .dice-stage        古铜木框：厚重边框 + 木纹倒角 + 外阴影 + 内阴影
+     .dice-stage::before 框里的羊皮纸：纸张纹理 + 边缘泛黄 + 内阴影
+     .dice-stage::after  四角古铜雕花（铜环 + 铜钉），与全局面板同款
+
+   ★ z-index 的算式：.dice-stage 自己带 perspective，本来就是层叠上下文，
+     再加一道 isolation 保险；于是 ::before 的 -1 只会退到"本元素背景之上、
+     正文之下"，不会漏到遮罩外面去。
+   --------------------------------------------------------------------------- */
+.dice-stage {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.62rem;
+    max-width: 44rem;               /* 算式那一行再长也不会把弹窗撑出屏幕 */
+    padding: 1.15rem 2.4rem 1.6rem;
+    border-radius: var(--radius);
+    /* 从斜上方俯视的透视感，让骰子看起来是"立"在桌上的 */
+    perspective: 60rem;
+
+    background-color: var(--c-wood);
+    background-image:
+        repeating-linear-gradient(88deg,
+            rgba(0, 0, 0, 0.3) 0 0.1rem,
+            rgba(255, 222, 164, 0.07) 0.1rem 0.26rem,
+            transparent 0.26rem 0.74rem),
+        repeating-linear-gradient(89.4deg,
+            rgba(0, 0, 0, 0.18) 0 0.06rem,
+            transparent 0.06rem 1.9rem),
+        linear-gradient(150deg,
+            rgba(255, 226, 172, 0.22) 0%,
+            transparent 34%,
+            rgba(0, 0, 0, 0.42) 100%),
+        linear-gradient(160deg, var(--c-wood-lit), var(--c-wood) 46%, var(--c-wood-dark));
+    border: 0.22rem solid var(--c-ink);
+    /* 外阴影（悬在最上层）+ 内阴影（木框倒角） */
+    box-shadow:
+        0 2rem 4rem rgba(0, 0, 0, 0.85),
+        0 0.8rem 1.6rem rgba(0, 0, 0, 0.7),
+        0 0 4rem rgba(0, 0, 0, 0.6),
+        inset 0 0.14rem 0 rgba(255, 234, 190, 0.3),
+        inset 0 -0.16rem 0.3rem rgba(0, 0, 0, 0.55);
+    animation: dice-panel-in 0.34s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+@keyframes dice-panel-in {
+    from { opacity: 0; transform: scale(0.9) translateY(1.2rem); }
+    to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+/* 框里的羊皮纸 —— ★ 「旧纸」不是「白纸」。
+   原来用的是主题里那块通用羊皮纸（--c-parch，很亮），单独弹出来时
+   是全屏最亮的一块，比舞台还抢眼，和整个"暗黑手绘桌游"的调子对不上。
+   这一版把它压成一页**压在灯下、四边发黑的旧纸**：
+     ① 中间偏上留一团照亮的区域（骰子就落在这里）；
+     ② 外面一圈很重的暗角，四角几乎黑掉；
+     ③ 叠上霉斑与两向的纸纤维。
+   底色的明度整体降下来之后，下面 .dice-math / .dice-aff 的字色
+   也一并提亮（见那两条规则）。 */
+.dice-stage::before {
+    content: "";
+    position: absolute;
+    inset: 0.72rem;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: calc(var(--radius) - 0.55rem);
+    border: 0.1rem solid rgba(156, 116, 41, 0.55);
+    background-color: #5d4b2c;
+    background-image:
+        /* ① 被灯照亮的一团 */
+        radial-gradient(ellipse 66% 50% at 50% 40%,
+            rgba(214, 186, 128, 0.34) 0%, transparent 66%),
+        /* ② 一圈很重的暗角 */
+        radial-gradient(ellipse 118% 108% at 50% 46%,
+            transparent 30%, rgba(22, 15, 7, 0.58) 72%, rgba(10, 7, 3, 0.9) 100%),
+        /* ③ 霉斑与污渍 */
+        radial-gradient(ellipse 30% 22% at 18% 20%, rgba(46, 34, 16, 0.5), transparent 72%),
+        radial-gradient(ellipse 26% 30% at 84% 76%, rgba(38, 28, 13, 0.46), transparent 74%),
+        radial-gradient(ellipse 42% 18% at 62% 96%, rgba(30, 22, 10, 0.5), transparent 74%),
+        /* ④ 纸纤维（两个方向叠出来才有手抄件的粗粝感） */
+        repeating-linear-gradient(92deg,
+            rgba(58, 42, 20, 0.13) 0 0.07rem, transparent 0.07rem 0.38rem),
+        repeating-linear-gradient(2deg,
+            rgba(58, 42, 20, 0.11) 0 0.07rem, transparent 0.07rem 0.5rem),
+        repeating-linear-gradient(46deg,
+            rgba(96, 70, 36, 0.09) 0 0.05rem, transparent 0.05rem 0.21rem),
+        repeating-linear-gradient(-46deg,
+            rgba(34, 24, 11, 0.09) 0 0.05rem, transparent 0.05rem 0.26rem),
+        /* ⑤ 底色：旧纸米黄压暗 */
+        linear-gradient(168deg, #7a6340 0%, #5f4c2d 46%, #3a2e17 100%);
+    box-shadow:
+        inset 0 0 3.6rem rgba(12, 8, 3, 0.7),
+        var(--shadow-inset);
+}
+
+/* 四角古铜雕花：与 theme.css 里 .frame-wood 的铜饰同一套画法 */
+.dice-stage::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    border-radius: var(--radius);
+    background-image:
+        radial-gradient(circle 0.5rem at 1.15rem 1.15rem,
+            transparent 58%, rgba(200, 162, 74, 0.55) 64% 76%, transparent 82%),
+        radial-gradient(circle 0.18rem at 1.15rem 1.15rem,
+            var(--c-bronze-pale) 0 34%, var(--c-bronze) 56%, rgba(0, 0, 0, 0.78) 80%, transparent 84%),
+        radial-gradient(circle 0.5rem at calc(100% - 1.15rem) 1.15rem,
+            transparent 58%, rgba(200, 162, 74, 0.55) 64% 76%, transparent 82%),
+        radial-gradient(circle 0.18rem at calc(100% - 1.15rem) 1.15rem,
+            var(--c-bronze-pale) 0 34%, var(--c-bronze) 56%, rgba(0, 0, 0, 0.78) 80%, transparent 84%),
+        radial-gradient(circle 0.5rem at 1.15rem calc(100% - 1.15rem),
+            transparent 58%, rgba(200, 162, 74, 0.55) 64% 76%, transparent 82%),
+        radial-gradient(circle 0.18rem at 1.15rem calc(100% - 1.15rem),
+            var(--c-bronze-pale) 0 34%, var(--c-bronze) 56%, rgba(0, 0, 0, 0.78) 80%, transparent 84%),
+        radial-gradient(circle 0.5rem at calc(100% - 1.15rem) calc(100% - 1.15rem),
+            transparent 58%, rgba(200, 162, 74, 0.55) 64% 76%, transparent 82%),
+        radial-gradient(circle 0.18rem at calc(100% - 1.15rem) calc(100% - 1.15rem),
+            var(--c-bronze-pale) 0 34%, var(--c-bronze) 56%, rgba(0, 0, 0, 0.78) 80%, transparent 84%);
+}
+
+/* ---------------------------------------------------------------------------
+   顶部标题：钉在弹窗上沿的一条金属铭牌
+   --------------------------------------------------------------------------- */
+.dice-caption {
+    margin: 0.1rem 0 0;
+    padding: 0.34rem 1.1rem 0.38rem;
+    font-family: var(--font-title);
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: 0.42em;
+    text-indent: 0.42em;
+    color: var(--c-bronze-pale);
+    background: linear-gradient(180deg, rgba(84, 60, 30, 0.94), rgba(26, 17, 9, 0.97));
+    border-top: 0.09rem solid rgba(221, 195, 131, 0.42);
+    border-bottom: 0.09rem solid rgba(0, 0, 0, 0.65);
+    border-radius: var(--radius-sm) var(--radius-sm) calc(var(--radius-sm) * 0.5)
+                   calc(var(--radius-sm) * 0.5);
+    /* 浮雕：上缘暗影 + 下缘暖光 + 一层外发光 */
+    text-shadow:
+        0 -0.07rem 0.08rem rgba(0, 0, 0, 0.9),
+        0 0.09rem 0 rgba(255, 236, 186, 0.16),
+        0 0 0.9rem rgba(200, 162, 74, 0.45);
+    box-shadow:
+        inset 0 0.12rem 0.34rem rgba(0, 0, 0, 0.6),
+        0 0.2rem 0.42rem rgba(0, 0, 0, 0.45);
+    opacity: 0;
+    animation: fade-up 0.35s ease-out 0.1s forwards;
+}
+
+@keyframes fade-up {
+    from { opacity: 0; transform: translateY(0.5rem); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ---------------------------------------------------------------------------
+   骰子本体
+   ---------------------------------------------------------------------------
+   用 clip-path 切出一个六边形轮廓来暗示二十面体，靠三层渐变做出"骨白/青铜"
+   的立体面，中央是点数。不做真正的 3D 二十面体（那需要 three.js），
+   但配合翻转动画与落地高光，观感足够。
+
+   ★ 骨白刻意调暗成"旧象牙"而不是纯白 —— 规范禁止纯白。
+   --------------------------------------------------------------------------- */
+.dice-box {
+    position: relative;
+    width: 11rem;
+    height: 11rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transform-style: preserve-3d;
+}
+
+/* 骰子底下的光池 */
+.die-glow {
+    position: absolute;
+    inset: 8%;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(221, 195, 131, 0.5), transparent 68%);
+    filter: blur(1rem);
+    opacity: 0;
+    transition: opacity 0.4s ease;
+}
+
+.dice-box.settled .die-glow {
+    opacity: 1;
+}
+
+/* 落地时扬起的尘环 */
+.die-ring {
+    position: absolute;
+    left: 50%;
+    bottom: -0.6rem;
+    width: 4rem;
+    height: 1.2rem;
+    transform: translateX(-50%) scale(0.2);
+    border-radius: 50%;
+    border: 0.12rem solid rgba(156, 116, 41, 0.8);
+    opacity: 0;
+}
+
+.dice-box.landed .die-ring {
+    animation: ring-out 0.7s ease-out;
+}
+
+@keyframes ring-out {
+    0%   { opacity: 0.9; transform: translateX(-50%) scale(0.2); }
+    100% { opacity: 0; transform: translateX(-50%) scale(3.2); }
+}
+
+.die {
+    position: relative;
+    width: 8.4rem;
+    height: 8.4rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    /* 六边形轮廓 = 二十面体的侧面剪影 */
+    clip-path: polygon(50% 0%, 95% 24%, 95% 76%, 50% 100%, 5% 76%, 5% 24%);
+    background:
+        /* ① 左上受光的主刻面：收窄到 ~1/3，只照亮一条棱。
+              原来 0.78 的不透明度铺满 46%，等于把半个骰子刷白，
+              截图上就成了"一块发光的肥皂"—— 刻面全被盖掉了。 */
+        linear-gradient(147deg,
+            rgba(255, 252, 238, 0.88) 0 10%,
+            rgba(255, 246, 214, 0.22) 20%,
+            transparent 34%),
+        /* ② 右上暗刻面 */
+        linear-gradient(248deg, rgba(40, 26, 11, 0.7) 0 21%, transparent 44%),
+        /* ③ 底部最暗的第三刻面 */
+        linear-gradient(2deg, rgba(22, 14, 5, 0.8) 0 19%, transparent 46%),
+        /* ④ 中央凹下的刻面：一圈偏暗的环 + 中间略亮，把"六边形内芯"托出来 */
+        radial-gradient(ellipse 44% 44% at 50% 50%,
+            rgba(234, 220, 186, 0.5) 0 44%,
+            rgba(92, 68, 36, 0.44) 60%,
+            transparent 75%),
+        /* ⑤ 旧骨 → 赭石：底色整体再压暗一档。
+              纸压暗之后，原来的 #dbcfae 起手太白，骰子会从纸面上"浮起来"。 */
+        linear-gradient(160deg, #c8b998 0%, #a48f6d 42%, #756244 74%, #463a24 100%);
+    box-shadow:
+        inset 0 0 1.4rem rgba(90, 66, 34, 0.6),
+        0 0.8rem 1.6rem rgba(0, 0, 0, 0.75);
+    /* ★ 三道光影缺一不可：
+       ① 贴边一道极窄的暗线 —— 骰子是"旧骨色"，羊皮纸也是米黄，
+          少了这道线，骰子会化进纸里看不出边界（drop-shadow 会跟着 clip-path
+          的六边形走，所以描的是六边形的边，不是方框）；
+       ② 落影，把它按在纸面上；
+       ③ 暖金光晕，落定时点亮。 */
+    filter:
+        drop-shadow(0 0 0.1rem rgba(26, 16, 6, 0.9))
+        drop-shadow(0 0.35rem 0.5rem rgba(0, 0, 0, 0.55))
+        drop-shadow(0 0 0.9rem rgba(200, 162, 74, 0.4));
+}
+
+/* 点数外的第二道刻线（六边形内缩一圈），让骰子更像"雕出来的" */
+.die::before {
+    content: "";
+    position: absolute;
+    inset: 0.65rem;
+    clip-path: polygon(50% 0%, 95% 24%, 95% 76%, 50% 100%, 5% 76%, 5% 24%);
+    /* ★ 这道线是"刻进骰面的一道棱"，不是贴上去的一圈描边。
+       所以：线本身压暗，方向感交给下面两道 inset 阴影（clip-path 会
+       连带裁切阴影，因此阴影会顺着六边形的边跑，正是想要的）。 */
+    border: 0.08rem solid rgba(58, 40, 19, 0.62);
+    background: transparent;
+    box-shadow:
+        inset 0 0.55rem 0.9rem rgba(58, 40, 18, 0.36),
+        inset 0 -0.42rem 0.72rem rgba(255, 244, 210, 0.17);
+}
+
+.die-num {
+    position: relative;
+    font-family: var(--font-title);
+    font-size: 3.4rem;
+    font-weight: 700;
+    line-height: 1;
+    color: #3a2610;
+    /* 刻痕：上缘压暗、下缘透光，数字像被錾进骰面 */
+    text-shadow:
+        0 0.08rem 0 rgba(255, 248, 224, 0.62),
+        0 -0.08rem 0.15rem rgba(60, 40, 18, 0.6);
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---- 翻滚中 ---- */
+.dice-box.rolling .die {
+    animation: die-tumble 1.05s cubic-bezier(0.35, 0.05, 0.25, 1) both;
+}
+
+@keyframes die-tumble {
+    0% {
+        transform: translateY(-14rem) rotateX(0deg) rotateZ(-320deg) scale(0.5);
+        opacity: 0;
+    }
+    22% {
+        transform: translateY(0) rotateX(220deg) rotateZ(-140deg) scale(1.06);
+        opacity: 1;
+    }
+    44% {
+        transform: translateY(-2.4rem) rotateX(400deg) rotateZ(40deg) scale(1);
+    }
+    66% {
+        transform: translateY(0) rotateX(560deg) rotateZ(200deg) scale(0.97);
+    }
+    84% {
+        transform: translateY(-0.7rem) rotateX(690deg) rotateZ(320deg) scale(1.02);
+    }
+    100% {
+        transform: translateY(0) rotateX(720deg) rotateZ(360deg) scale(1);
+    }
+}
+
+/* ---- 落定：按档位换光色 ---- */
+.dice-box.settled .die {
+    animation: die-settle 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+@keyframes die-settle {
+    0%   { transform: scale(1.28); }
+    45%  { transform: scale(0.96); }
+    70%  { transform: scale(1.05); }
+    100% { transform: scale(1); }
+}
+
+/* 五档的落定配色 —— 用的就是 theme.css 里那五个 --out-* 变量。
+   ★ 刻意不再用高饱和的亮黄亮红：这五个值都压过一档，
+     亮度靠"光晕"给，颜色本身留在复古色系里。 */
+.dice-box.settled[data-outcome="critical_success"] .die {
+    box-shadow: inset 0 0 1.8rem rgba(221, 195, 131, 0.85), 0 0 3.4rem rgba(221, 195, 131, 0.8);
+}
+.dice-box.settled[data-outcome="great_success"] .die {
+    box-shadow: inset 0 0 1.5rem rgba(191, 168, 85, 0.7), 0 0 2.4rem rgba(191, 168, 85, 0.62);
+}
+.dice-box.settled[data-outcome="success"] .die {
+    box-shadow: inset 0 0 1.3rem rgba(131, 151, 95, 0.55), 0 0 1.8rem rgba(131, 151, 95, 0.5);
+}
+.dice-box.settled[data-outcome="fail"] .die {
+    box-shadow: inset 0 0 1.3rem rgba(154, 108, 57, 0.55), 0 0 1.6rem rgba(154, 108, 57, 0.45);
+}
+.dice-box.settled[data-outcome="critical_fail"] .die {
+    box-shadow: inset 0 0 1.8rem rgba(143, 51, 38, 0.7), 0 0 2.6rem rgba(143, 51, 38, 0.8);
+}
+
+/* 大失败：骰子本身转成一片褪色的暗红 */
+.dice-box.settled[data-outcome="critical_fail"] .die {
+    background:
+        /* 刻面结构与默认骰子一一对应，只把骨色换成褪色的暗红 */
+        linear-gradient(147deg,
+            rgba(246, 214, 200, 0.52) 0 11%,
+            rgba(240, 200, 184, 0.14) 21%,
+            transparent 36%),
+        linear-gradient(248deg, rgba(34, 8, 5, 0.62) 0 20%, transparent 43%),
+        linear-gradient(2deg, rgba(20, 4, 2, 0.74) 0 18%, transparent 45%),
+        radial-gradient(ellipse 44% 44% at 50% 50%,
+            rgba(224, 156, 136, 0.46) 0 44%,
+            rgba(84, 26, 17, 0.5) 60%,
+            transparent 75%),
+        linear-gradient(160deg, #bb8e82 0%, #96604f 42%, #6a3524 74%, #3c150d 100%);
+}
+
+.dice-box.settled[data-outcome="critical_fail"] .die-num { color: #3a0e08; }
+
+/* 天然 20 / 天然 1 的额外星芒 */
+.dice-box.nat20 .die::after,
+.dice-box.nat1 .die::after {
+    content: "";
+    position: absolute;
+    inset: -30%;
+    background:
+        conic-gradient(from 0deg,
+            transparent 0 8%, rgba(221, 195, 131, 0.5) 9% 11%, transparent 12% 20%,
+            transparent 20% 33%, rgba(221, 195, 131, 0.5) 34% 36%, transparent 37% 45%,
+            transparent 45% 58%, rgba(221, 195, 131, 0.5) 59% 61%, transparent 62% 70%,
+            transparent 70% 83%, rgba(221, 195, 131, 0.5) 84% 86%, transparent 87%);
+    animation: star-burst 1.4s ease-out infinite;
+}
+
+@keyframes star-burst {
+    0%, 100% { opacity: 0.35; transform: rotate(0deg) scale(0.95); }
+    50%      { opacity: 0.9;  transform: rotate(18deg) scale(1.08); }
+}
+
+/* ---------------------------------------------------------------------------
+   判定等级横幅（大失败 / 失败 / 普通成功 / 优秀成功 / 极致大成功）
+   ---------------------------------------------------------------------------
+   这是"判定结果"的落点：五种等级各有配色，但都从 --out-* 里取，
+   一律配古铜色描边 + 内阴影，像一枚砸在羊皮纸上的火漆印章。
+
+   ★ 关键：既然是"火漆印章"，它就该是一块**实心的、深色的、凸起的蜡**，
+     而不是一张浅色便利贴。原来每一档的渐变都是从很浅的色调起手
+     （#e8d8a6 / #b6c390 / #b06a5c…），压在刚压暗的纸上就成了一块
+     明亮高饱和的糖片，和全局"深黑／暗红／古铜金／墨绿、禁止明亮高饱和"
+     的规则直接冲突。
+     现在改成：两端压深、只在 40~56% 处留一道亮带 —— 那是凸起蜡面
+     接住光的位置。字色统一提到米黄／骨白，压在深蜡上才读得清。
+   --------------------------------------------------------------------------- */
+.dice-verdict {
+    padding: 0.36rem 1.6rem 0.4rem;
+    font-family: var(--font-title);
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: 0.3em;
+    text-indent: 0.3em;
+    color: #f2e3bd;
+    border-radius: var(--radius-sm);
+    border: 0.11rem solid rgba(158, 118, 46, 0.85);
+    box-shadow:
+        0 0.5rem 1.2rem rgba(0, 0, 0, 0.62),
+        0 0.14rem 0.3rem rgba(0, 0, 0, 0.5),
+        inset 0 0.1rem 0 rgba(255, 240, 202, 0.28),
+        inset 0 -0.18rem 0.34rem rgba(0, 0, 0, 0.55);
+    /* 錾字：上缘压黑、下缘透一点光，像被凿进蜡里 */
+    text-shadow:
+        0 -0.07rem 0.1rem rgba(0, 0, 0, 0.72),
+        0 0.07rem 0.08rem rgba(255, 240, 200, 0.16);
+    opacity: 0;
+    transform: scale(1.6);
+}
+
+.dice-verdict.show {
+    animation: verdict-in 0.4s cubic-bezier(0.2, 1.5, 0.4, 1) forwards;
+}
+
+@keyframes verdict-in {
+    0%   { opacity: 0; transform: scale(1.7) translateY(-0.6rem); }
+    60%  { opacity: 1; transform: scale(0.96) translateY(0); }
+    100% { opacity: 1; transform: scale(1); }
+}
+
+/* 五档火漆：两端压深、中段一道亮带（--out-* 作为亮带色保留不变） */
+.dice-verdict.critical_success {
+    background: linear-gradient(180deg,
+        #5a4413 0%, #a98c3f 38%, var(--out-crit-success) 54%, #3b2c0c 100%);
+    color: #f8ecc4;
+}
+.dice-verdict.great_success {
+    background: linear-gradient(180deg,
+        #55451a 0%, #9c884a 39%, var(--out-great) 55%, #392f10 100%);
+    color: #f4e6b8;
+}
+.dice-verdict.success {
+    background: linear-gradient(180deg,
+        #2e3923 0%, #5e7043 39%, var(--out-success) 55%, #1d2516 100%);
+    color: #dfeec6;
+}
+.dice-verdict.fail {
+    background: linear-gradient(180deg,
+        #3c2a12 0%, #7a5527 39%, var(--out-fail) 55%, #281b0b 100%);
+    color: #f2ddbf;
+}
+.dice-verdict.critical_fail {
+    background: linear-gradient(180deg,
+        #39100a 0%, #6e2818 39%, var(--out-crit-fail) 55%, #230a05 100%);
+    color: #f6d9d0;
+}
+
+/* 一行算式说明（辅助小字）
+   ★ 纸压暗之后这一行必须**提亮**：原来写的是深棕 #6a5232（配亮纸），
+     换到暗纸上直接糊掉。改成米黄，并保留一点点压痕阴影。 */
+.dice-math {
+    font-size: 0.8rem;
+    line-height: 1.7;
+    text-align: center;
+    letter-spacing: 0.06em;
+    color: #c9b184;
+    text-shadow: 0 0.06rem 0.12rem rgba(0, 0, 0, 0.6);
+    opacity: 0;
+}
+
+.dice-math.show {
+    animation: fade-up 0.3s ease-out 0.08s forwards;
+}
+
+.dice-math .mm { color: #f0dcaa; font-weight: 700; }
+/* 好感度修正：不加鲜艳的绿/橙，改用墨绿与砖红 —— 同样是"正/负"的语感。
+   纸压暗后这两个色也跟着提亮一档，否则正负号分不出来。 */
+.dice-math .plus  { color: #93c48c; font-weight: 700; }
+.dice-math .minus { color: #d97a5e; font-weight: 700; }
+
+/* 好感度变化 */
+.dice-aff {
+    font-family: var(--font-title);
+    font-size: 1rem;
+    letter-spacing: 0.14em;
+    opacity: 0;
+}
+
+.dice-aff.show {
+    animation: fade-up 0.3s ease-out forwards;
+}
+
+.dice-aff.up   { color: #9cc178; text-shadow: 0 0 0.7rem rgba(112, 150, 78, 0.45); }
+.dice-aff.down { color: #cf7a5c; text-shadow: 0 0 0.7rem rgba(160, 78, 54, 0.45); }
+/* ★ 注意：.dice-aff 是直接压在暗纸上的，不能用 --c-text-soft(#4e3a21)——
+      那是给亮纸面的"次要文字"色，压在 #5d4b2c 上等于隐形。
+      "不变"也要能看清，只是语气更弱：用偏灰的暖米色。 */
+.dice-aff.same { color: #c8b795; }
+
+/* 档位跃迁的额外提示：关系真的变了，所以给它古铜金的重量
+   ★ 底色压暗后，这一条也整体上调：字改成金箔色，背板加深、描边提亮，
+     这样它仍然是"一条被烙上去的铜标"，而不是糊在纸上的一块脏斑。 */
+.dice-levelup {
+    padding: 0.14rem 0.7rem;
+    font-size: 0.78rem;
+    letter-spacing: 0.1em;
+    color: #f2dda6;
+    background: rgba(84, 58, 20, 0.62);
+    border-left: 0.14rem solid rgba(214, 168, 78, 0.9);
+    border-right: 0.14rem solid rgba(214, 168, 78, 0.9);
+    border-radius: 0.22rem;
+    text-shadow: 0 0.06rem 0.14rem rgba(0, 0, 0, 0.7);
+    opacity: 0;
+}
+
+.dice-levelup.show {
+    animation: fade-up 0.35s ease-out forwards;
+}
+
+/* 点击继续的提示（骰子停留一段时间后出现） */
+.dice-skip {
+    margin-top: 0.2rem;
+    font-size: 0.7rem;
+    letter-spacing: 0.16em;
+    color: #a99571;
+    opacity: 0;
+    transition: opacity 0.4s ease;
+}
+
+.dice-skip.show {
+    opacity: 0.78;
+}
+
+/* 减少动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+    .dice-stage { animation: none; }
+}

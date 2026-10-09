@@ -1,0 +1,555 @@
+/* ===========================================================================
+   layout.css —— 舞台骨架 / 面板定位 / 画面分层
+   ===========================================================================
+   ★ 这一版最大的结构改动：**场景不再是全屏壁纸，而是被挖出来的一个舞台窗。**
+
+     旧版：.layer-scene 是 inset:0 的全屏背景图，HUD 面板浮在它上面 ——
+           观感是"网页背景 + 浮层"，怎么改材质都还是网页。
+     新版：.layer-scene / .layer-actors 被收成中央一块**拱形窗口**，
+           窗口之外是压黑的木头、铁链、铆钉与皮革。
+           场景成了"一台被灯打亮的布景"，观感才是"游戏"。
+
+   分层（z-index 由低到高）：
+       #stage                      固定 16:9 的"游戏窗口"
+       ├─ .layer-scene    z=0      ① 舞台窗内的布景（只占中央一块）
+       ├─ .layer-actors   z=10     ② 站在台上的 NPC 剪影
+       ├─ #stage::after   z=12     　 统一光影层（把 ①② 压进同一套光照）
+       ├─ .layer-hud      z=20     ③ 悬浮 UI：悬牌 / 名册 / 古书 / 台词纸带 / 行动台
+       │   └─ .stage-frame          　 舞台框（壁柱 + 拱楣 + 台唇 + 帷幕）
+       ├─ #vignette       z=25     　 暗角
+       ├─ .layer-fx       z=30     ④ 脚灯 / 烛火 / 浮尘 / 雾 / 符文
+       └─ 覆盖层          z=80+    　 小镇地图 / 骰子 / 结局横幅
+
+   ★ 尺寸约定：整页以 100rem × 56.25rem 为设计基准（即 16:9）。
+     JS 把 html 的 font-size 设成「舞台宽度 ÷ 100」，
+     所以这里写 24rem 就等于"舞台宽度的 24%"，全页等比缩放。
+
+   ★★ 本文件的「面板几何」就是模块位置，下面每个数值都和设计稿一一对应：
+        中部舞台窗      x 21 → 79    y  9.4 → 35.4    (58 × 26.0)
+        舞台木框        x 20 → 80    y  6.4 → 36.95   (含拱楣 3rem + 台唇 1.55rem)
+        顶部悬挂铭牌    x 27 → 73    y  1.0 → 5.4
+        左栏 人物名册   x  1 → 20    y  6.4 → 41.0
+        左栏 玩家落款   x  1 → 20    y 41.6 → 55.5
+        右书 第一页     x 80 → 99    y  6.4 → 30.6
+        右书 第二页     x 80 → 99    y 30.6 → 55.5
+        台词纸带        x 21 → 79    y 36.4 → 46.1
+        行动台          x 21 → 79    y 46.6 → 55.5
+   =========================================================================== */
+
+/* ---------------------------------------------------------------------------
+   舞台
+   --------------------------------------------------------------------------- */
+#stage {
+    position: relative;
+    /* ★★ 2026-10 修正：原来是纯 min()，即"舞台永远缩到刚好塞进窗口"。
+       因为全站尺寸都是 rem、而 1rem = 舞台宽 ÷ 100，窗口一小字号就跟着一起缩 ——
+       在 800×600 的屏幕上算出来 1rem = 7.6px，正文 7.2px、辅助小字 5.9px。
+       汉字衬线到那个尺寸已经不成字了，只剩抗锯齿噪点（玩家："像马赛克"）。
+
+       现在给舞台定一个**下限**：1300 × 731.25（= 13px 根字号 × 100rem × 56.25rem）。
+       窗口装得下就照旧等比铺满；装不下就保持 1300 宽、由页面滚动查看。
+       注意下限必须也是 16:9（1300 : 731.25 = 16 : 9），
+       两个 16:9 的尺寸取 max 仍然是 16:9，构图不会走形。
+
+       ★ 下限取 1300 而不是更大，是为了 1366×768 ——
+         那是笔记本和答辩投影最常见的分辨率，它的自然适配宽是 1365.3px，
+         稍大一点的下限就会让它无谓地多出一根滚动条。
+         往下 1280×720 就照顾不到了（要滚 20px），那种分辨率太小，认了。
+
+       ⚠️ 改这里的数字时，js/game.js 里 ROOT_MIN_PX 要一起改成「这里 ÷ 100」，
+          两处必须相等，否则根字号和舞台宽度会脱钩。 */
+    width: max(1300px, min(100vw, calc(100vh * 16 / 9)));
+    height: max(731.25px, min(100vh, calc(100vw * 9 / 16)));
+    /* ★ 必须写 flex:none —— #stage 是 body（flex 容器）的子项，
+       默认 flex-shrink:1 会把上面刚设的 1300px 下限直接压回去。 */
+    flex: none;
+    /* ★ 居中靠 margin:auto（见 theme.css 的 body），
+       不能用父容器的 justify-content:center ——
+       内容比容器大时，flex 居中会把溢出部分切在容器外，滚不到。 */
+    margin: auto;
+    overflow: hidden;
+    /* ★ 这一层是"舞台之外的房间"：深色木头 + 石砌底。
+       面板之间的缝隙里露出来的就是它 —— 不再是场景壁纸，而是一间暗屋子。 */
+    background:
+        repeating-linear-gradient(94deg,
+            rgba(0, 0, 0, 0.36) 0 0.22rem, transparent 0.22rem 2.6rem),
+        repeating-linear-gradient(0deg,
+            rgba(255, 236, 200, 0.022) 0 0.08rem, transparent 0.08rem 3.4rem),
+        radial-gradient(ellipse 62% 54% at 50% 40%, #221609 0%, #140d06 46%, #0a0705 78%, #060403 100%);
+    box-shadow:
+        0 0 0 0.12rem rgba(0, 0, 0, 0.9),
+        0 0 4rem 1rem rgba(0, 0, 0, 0.9),
+        inset 0 0 8rem rgba(0, 0, 0, 0.55);
+    isolation: isolate;
+}
+
+/* ★ 统一光影层 ---------------------------------------------------------------
+   压在「布景 + 剪影」之上、压在「HUD 面板」之下，对**所有场景**一视同仁：
+     ① 顶部压暗 ② 底部压暗 ③ 左右压暗 ④ 极轻微的暖色统一
+   这一版把比例调得更狠（顶部压到 0.7），因为舞台叙事要的是"光只落在中间"。
+   --------------------------------------------------------------------------- */
+#stage::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 12;                    /* 在 .layer-actors(10) 之上、.layer-hud(20) 之下 */
+    pointer-events: none;
+    background:
+        linear-gradient(180deg, rgba(6, 4, 2, 0.72) 0%, rgba(6, 4, 2, 0.22) 14%, transparent 32%),
+        linear-gradient(0deg, rgba(6, 4, 2, 0.78) 0%, rgba(6, 4, 2, 0.24) 15%, transparent 34%),
+        linear-gradient(90deg, rgba(6, 4, 2, 0.56) 0%, transparent 15%),
+        linear-gradient(270deg, rgba(6, 4, 2, 0.56) 0%, transparent 15%),
+        linear-gradient(180deg, rgba(58, 40, 18, 0.1), rgba(20, 12, 4, 0.06));
+    mix-blend-mode: multiply;
+}
+
+.layer {
+    position: absolute;
+}
+
+/* ★ 舞台窗：布景层与剪影层共用同一个盒子 -------------------------------
+   把 left/right/top/bottom 一起写死成"中央的一块拱形开口"。
+   于是 .actor 的 left:50% 自动落在**窗口中心**（而不是画布中心）。 */
+.layer-scene,
+.layer-actors {
+    left: 21rem;
+    right: 21rem;
+    top: 9.4rem;
+    bottom: 20.85rem;       /* 窗口下沿落在 y = 56.25 − 20.85 = 35.4rem */
+}
+
+.layer-scene {
+    z-index: 0;
+    overflow: hidden;       /* 布景被裁进拱形开口里 */
+    /* 拱形台口：上方两角大圆角，下方直角（台唇是平的） */
+    border-radius: 7.5rem 7.5rem 0 0 / 4.4rem 4.4rem 0 0;
+    background: #050303;
+}
+
+.layer-actors {
+    z-index: 10;
+    /* ★ 刻意 overflow:visible —— 让剪影的投影与光晕溢出到木框上，
+       那是"人站在台上、光漫出台口"的关键，裁掉就没有戏剧感了。 */
+    overflow: visible;
+}
+
+/* ★★ 舞台框（静态装饰）----------------------------------------------------
+   位置精确贴着舞台窗：壁柱正好占满「左右栏与窗口之间的缝」，
+   所以框和面板不会互相压。
+   ★ pointer-events:none —— 它整个盖在剪影之上，若吃掉鼠标事件，
+     "点击台上的 NPC 换人"就废了（旧版正是被 .layer-hud 这样吞掉的）。 */
+.stage-frame {
+    position: absolute;
+    left: 20rem;
+    right: 20rem;
+    top: 6.4rem;
+    bottom: 19.3rem;        /* 框下沿 y = 56.25 − 19.3 = 36.95rem（台唇比窗口低 1.55rem） */
+    z-index: 1;
+    pointer-events: none;
+}
+
+/* 拱楣：舞台开口上方那条横梁，题记就写在它上面 */
+/* ★★ 2026-10 改：拱楣从"深色木梁"改成"受光的铜色题记板"。
+   原因：需求要场景简介用**深褐色**、且"和背景对比度充足"。
+   深褐字压在原来的深棕木梁（#3a2716→#150d06）上，实测只有 1.6:1 ——
+   深色压深色，越"加深"越看不清。唯一的出路是把**背景提亮**，
+   于是这块横梁按一块旧铜牌的受光去画，深褐字就成了"錾刻"上去的。
+
+   高度同时 3rem → 3.6rem：16px 的简介在这里要折成两行（约 43px），
+   原来 3rem(39px) 减去描边只剩 35px，装不下。
+
+   ★ z-index 提到 2 —— 檐幕 .sf-valance 仍然从 top:3rem 开始，
+     拱楣长高的这 0.6rem 正好盖在它上面，
+     于是**舞台开口的上沿不会被露出来**（露出来会是一道穿帮的亮缝）。 */
+.sf-arch {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    z-index: 2;
+    height: 3.6rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 2.4rem;
+    border-radius: 0.5rem 0.5rem 0.2rem 0.2rem;
+    background:
+        /* 上缘一道高光，铜牌才有厚度 */
+        linear-gradient(180deg, rgba(255, 250, 228, 0.46), transparent 36%),
+        /* ★ 三档整体提亮过一档（原来到 #8a7245）。场景简介是 16px 深褐字，
+           两行几乎铺满这 3.6rem，下面一行正好压在渐变最暗的一段上 ——
+           原来的 #8a7245 配 #3a2a12 只有 3.7:1。提到 #a58a58 后全段 ≥5:1。 */
+        linear-gradient(180deg, #d8c49c 0%, #c3ab7c 44%, #a58a58 100%);
+    border-top: 0.1rem solid rgba(255, 246, 218, 0.62);
+    border-bottom: 0.16rem solid #2e2210;
+    box-shadow:
+        0 0.3rem 1.1rem rgba(0, 0, 0, 0.78),
+        inset 0 0.1rem 0 rgba(255, 252, 236, 0.5),
+        inset 0 -0.24rem 0.5rem rgba(56, 38, 14, 0.45);
+}
+
+/* 拱楣两端的铜钉 */
+.sf-arch::before,
+.sf-arch::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    width: 0.9rem;
+    height: 0.9rem;
+    margin-top: -0.45rem;
+    border-radius: 50%;
+    background: radial-gradient(circle at 36% 32%, #d8b76a, #8c6820 58%, #4a3410 100%);
+    box-shadow: 0 0.06rem 0.2rem rgba(0, 0, 0, 0.8);
+}
+
+.sf-arch::before { left: 0.8rem; }
+.sf-arch::after  { right: 0.8rem; }
+
+/* 左右壁柱 */
+.sf-pillar {
+    position: absolute;
+    top: 3rem;
+    bottom: 1.55rem;
+    width: 1rem;
+    background:
+        repeating-linear-gradient(0deg,
+            rgba(0, 0, 0, 0.3) 0 0.14rem, transparent 0.14rem 1.6rem),
+        linear-gradient(90deg, #150d06 0%, #3d2a17 42%, #26180c 100%);
+    box-shadow: 0 0 0.8rem rgba(0, 0, 0, 0.7);
+}
+
+.sf-pillar--l { left: 0; }
+.sf-pillar--r { right: 0; transform: scaleX(-1); }
+
+/* 台唇：舞台前沿那块厚木板，脚灯就装在它上面 */
+.sf-apron {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 1.55rem;
+    border-radius: 0 0 0.35rem 0.35rem;
+    background:
+        linear-gradient(180deg, rgba(255, 228, 180, 0.14) 0%, transparent 26%),
+        repeating-linear-gradient(90deg,
+            rgba(0, 0, 0, 0.26) 0 0.1rem, transparent 0.1rem 3.1rem),
+        linear-gradient(180deg, #4a3319 0%, #2c1d0d 46%, #120b05 100%);
+    border-top: 0.14rem solid rgba(0, 0, 0, 0.85);
+    box-shadow:
+        0 0.4rem 1.2rem rgba(0, 0, 0, 0.82),
+        inset 0 0.1rem 0 rgba(255, 236, 196, 0.2);
+}
+
+/* 檐幕：从拱楣垂下来的一道短幕，压住布景顶部，做出"台上台下"的分界 */
+.sf-valance {
+    position: absolute;
+    left: 1rem;
+    right: 1rem;
+    top: 3rem;
+    height: 1.7rem;
+    border-radius: 0 0 0.5rem 0.5rem;
+    background:
+        repeating-linear-gradient(90deg,
+            rgba(0, 0, 0, 0.34) 0 0.5rem, transparent 0.5rem 1.6rem),
+        linear-gradient(180deg, #431d18 0%, #2c110e 70%, rgba(20, 8, 6, 0.4) 100%);
+    box-shadow: 0 0.3rem 0.9rem rgba(0, 0, 0, 0.75);
+}
+
+/* 两侧帷幕 */
+.sf-curtain {
+    position: absolute;
+    top: 3rem;
+    bottom: 1.55rem;
+    width: 4.6rem;
+    background:
+        repeating-linear-gradient(96deg,
+            rgba(0, 0, 0, 0.42) 0 0.55rem,
+            rgba(255, 190, 150, 0.05) 0.55rem 0.95rem,
+            transparent 0.95rem 2.1rem),
+        linear-gradient(90deg, #4a1c16 0%, #2e0f0b 60%, #180705 100%);
+}
+
+.sf-curtain--l {
+    left: 1rem;
+    border-radius: 0 0 1.6rem 0;
+    box-shadow: 0.5rem 0 1.4rem rgba(0, 0, 0, 0.66);
+}
+
+.sf-curtain--r {
+    right: 1rem;
+    transform: scaleX(-1);
+    border-radius: 0 0 0 1.6rem;
+    box-shadow: -0.5rem 0 1.4rem rgba(0, 0, 0, 0.66);
+}
+
+/* ★ 拱楣上的题记（就是原来挂在标题条里的 #scene-desc）----------------------
+   写在"舞台拱门"上比挂在标题条里更像布景；它仍然不该抢场景大名，
+   但"不抢"要靠字号和颜色去拉，不能靠压透明度 ——
+   原来 0.66rem + 0.62 透明度，实测只有 4.8:1 且字高不到 11px，
+   玩家反映"看不清"。现在放到 0.78rem、透明度提到 0.86。 */
+.scene-desc {
+    margin: 0;
+    max-width: 54rem;
+    font-family: var(--font-doc);
+    font-size: var(--fs-desc);      /* 16px */
+    line-height: 1.3;
+    letter-spacing: 0.04em;
+    text-align: center;
+    /* ★ 深褐色 —— 铜色牌面上錾刻的字。
+       牌面亮段约 #c3ab7c（≈5.0:1），暗段约 #a58a58（≈4.5:1）——
+       两行字分别压在这两段上，所以按**最暗的一段**取值，不留侥幸。 */
+    color: #2b1c08;
+    font-weight: 500;
+    /* 原来那道 `0 0.08rem 0.2rem` 的暗色投影是给亮字压深底用的，
+       现在字本身是深色、底是亮的，再加投影只会把笔画边缘糊掉。 */
+    text-shadow: none;
+}
+
+/* ★ 脚灯 -------------------------------------------------------------------
+   沿台唇排开的一排暖光，把剪影由下往上打亮 —— 这是"台上有人"的错觉来源。
+   放在 .layer-fx 里、#amb-fx 外面，所以不会被 JS 清掉。 */
+.stage-footlights {
+    position: absolute;
+    left: 22.4rem;
+    right: 22.4rem;
+    top: 35.5rem;
+    height: 1.1rem;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    pointer-events: none;
+}
+
+.stage-footlights span {
+    width: 0.82rem;
+    height: 0.82rem;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 40%, #fff3cf 0%, #ffbe5c 34%, #c2661d 66%, rgba(120, 50, 10, 0) 100%);
+    filter: blur(0.04rem);
+    box-shadow:
+        0 0 1.5rem rgba(255, 176, 82, 0.7),
+        0 0 3.4rem rgba(220, 120, 40, 0.36);
+    animation: candle-breathe 3.4s ease-in-out infinite;
+}
+
+/* 每盏错开一点相位，避免整排一起眨眼，看着就假了 */
+.stage-footlights span:nth-child(2) { animation-delay: -0.7s; }
+.stage-footlights span:nth-child(3) { animation-delay: -1.5s; }
+.stage-footlights span:nth-child(4) { animation-delay: -2.2s; }
+.stage-footlights span:nth-child(5) { animation-delay: -0.4s; }
+.stage-footlights span:nth-child(6) { animation-delay: -1.9s; }
+.stage-footlights span:nth-child(7) { animation-delay: -1.1s; }
+
+/* 整屏暗角叠加：所有层之上再压一层内阴影，统一四个角的光线 */
+#vignette {
+    position: absolute;
+    inset: 0;
+    z-index: 25;
+    pointer-events: none;
+    background:
+        /* 主暗角：椭圆收口，四角压下去
+           ★★ 这一层在 z=25，**压在 HUD（z=20）之上** —— 设计上是让面板
+              也吃同一盏舞台灯，方向和意图都对。但原来的数值是给"全屏壁纸"
+              配的：主暗角四角 0.94 + 左下角额外 0.78，两层叠起来把左下角
+              压到 93% 黑 —— 实测把"小镇地图 / 重置"两个按钮的米黄字
+              (#ecdfbc) 直接压成了深灰，按钮读不出来。
+              现在把四角那一层砍掉近一半、主暗角外圈也收一档：
+              面板仍然被同一次打光压暗（不被"贴"在暗角上），但字还读得出。 */
+        radial-gradient(ellipse 74% 66% at 50% 44%,
+            transparent 40%, rgba(5, 3, 2, 0.18) 68%,
+            rgba(5, 3, 2, 0.34) 88%, rgba(4, 3, 2, 0.48) 100%),
+        /* 四条角上的额外压深：让画面呈"圆形舞台"而不是方框
+           ★ 第二次调低。理由同上面：这一层压在 HUD 之上，
+             每加 0.1 的暗都是在直接从面板文字的对比度里扣。 */
+        radial-gradient(circle 26rem at 0% 0%, rgba(5, 3, 2, 0.22), transparent 70%),
+        radial-gradient(circle 26rem at 100% 0%, rgba(5, 3, 2, 0.22), transparent 70%),
+        radial-gradient(circle 30rem at 0% 100%, rgba(5, 3, 2, 0.26), transparent 72%),
+        radial-gradient(circle 30rem at 100% 100%, rgba(5, 3, 2, 0.26), transparent 72%);
+}
+
+/* ---------------------------------------------------------------------------
+   HUD 面板的通则：绝对定位 + 入场动画 + 不吃舞台点击
+   ---------------------------------------------------------------------------
+   ★★ 这里修掉一个真实的旧 Bug：
+      .layer-hud 是 inset:0 的整屏空 div（z=20），盖在 .layer-actors（z=10）之上。
+      浏览器命中测试是按**盒子**算的，不是按"画没画出像素"算的，
+      所以这个透明空层一直在吞掉对 NPC 剪影的点击 ——
+      实测 document.elementFromPoint(舞台正中的剪影中心) 返回的是 .layer-hud。
+      修法：层本身 pointer-events:none，面板自己再收回 auto。
+      （地图 / 骰子覆盖层是 #stage 的直接子元素，不在这一层里，不受影响。）
+   --------------------------------------------------------------------------- */
+.layer-hud {
+    inset: 0;
+    z-index: 20;
+    pointer-events: none;
+}
+
+.hud-panel {
+    position: absolute;
+    pointer-events: auto;
+    animation: panel-in 0.45s ease-out both;
+}
+
+@keyframes panel-in {
+    from { opacity: 0; transform: translateY(0.8rem); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+/* 顶部中央：悬挂的场景铭牌 ------------------------------------------------ */
+.panel-title {
+    top: 1rem;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 46rem;
+    text-align: center;
+    animation-name: panel-in-top;
+}
+
+@keyframes panel-in-top {
+    from { opacity: 0; transform: translateX(-50%) translateY(-0.8rem); }
+    to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+/* 左栏上半：人物名册 ------------------------------------------------------ */
+.panel-affinity {
+    top: 6.4rem;
+    left: 1rem;
+    width: 19rem;
+    height: 34.6rem;
+}
+
+/* 左栏下半：玩家落款（与名册拼成同一本账册） ------------------------------ */
+.panel-player {
+    top: 41.6rem;
+    left: 1rem;
+    width: 19rem;
+    height: 13.9rem;
+}
+
+/* 右书第一页：当前任务 ---------------------------------------------------- */
+.panel-quest {
+    top: 6.4rem;
+    right: 1rem;
+    width: 19rem;
+    height: 24.2rem;
+}
+
+/* 右书第二页：线索收集（与第一页零间隙，拼成一本摊开的书） ---------------- */
+.panel-clues {
+    top: 30.6rem;
+    right: 1rem;
+    width: 19rem;
+    height: 24.9rem;
+}
+
+/* 中下：台词纸带（撕裂卷轴横幅） ------------------------------------------ */
+.panel-dialogue {
+    left: 21rem;
+    right: 21rem;
+    top: 36.4rem;
+    height: 9.7rem;
+}
+
+/* 最底部：行动台（输入行 + 金属徽章） ------------------------------------- */
+.panel-actions {
+    left: 21rem;
+    right: 21rem;
+    top: 46.6rem;
+    height: 8.9rem;
+}
+
+/* ===========================================================================
+   剧情推进提示（场景解锁 / 结局）
+   =========================================================================== */
+#ending-banner {
+    position: absolute;
+    left: 50%;
+    top: 42%;
+    transform: translate(-50%, -50%) scale(0.9);
+    width: 46rem;
+    padding: 1.4rem 1.8rem;
+    z-index: 70;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.5s ease, transform 0.5s ease;
+}
+
+#ending-banner.show {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+    pointer-events: auto;
+}
+
+/* ===========================================================================
+   载入遮罩（首屏：等 /api/npcs 与 /api/game/state 回来）
+   =========================================================================== */
+#boot {
+    position: absolute;
+    inset: 0;
+    z-index: 200;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    background:
+        radial-gradient(ellipse 50% 40% at 50% 52%, rgba(58, 38, 16, 0.5), transparent 72%),
+        #070503;
+    color: var(--c-bronze-pale);
+    font-family: var(--font-scene);
+    font-size: 1.5rem;
+    letter-spacing: 0.34em;
+    text-indent: 0.34em;
+    text-shadow:
+        0 0.1rem 0.3rem rgba(0, 0, 0, 0.9),
+        0 0 1.4rem rgba(200, 162, 74, 0.4);
+    transition: opacity 0.6s ease;
+}
+
+#boot.done {
+    opacity: 0;
+    pointer-events: none;
+}
+
+#boot .boot-sub {
+    font-size: 0.85rem;
+    letter-spacing: 0.2em;
+    color: var(--c-parch-dim);
+    opacity: 0.8;
+    font-family: var(--font-body);
+    text-shadow: none;
+}
+
+/* 首屏的小火苗（纯 CSS，无图片） */
+.boot-flame {
+    width: 1.2rem;
+    height: 2.2rem;
+    border-radius: 50% 50% 45% 45%;
+    background: radial-gradient(circle at 50% 72%, #fff6d0, #e8a33a 45%, #8f3d12 78%, transparent 82%);
+    filter: blur(0.06rem);
+    box-shadow: 0 0 2.4rem rgba(232, 163, 58, 0.55);
+    animation: flame 1.6s ease-in-out infinite;
+}
+
+@keyframes flame {
+    0%, 100% { transform: scale(1) rotate(-1deg); opacity: 0.92; }
+    50%      { transform: scale(1.08, 1.14) rotate(1.5deg); opacity: 1; }
+}
+
+/* ===========================================================================
+   响应式兜底
+   ===========================================================================
+   竖屏 / 极窄窗口下 16:9 舞台会变得很小，面板文字挤在一起。
+   这里不做"手机版布局"（毕设演示在本机浏览器，不是移动端），
+   只保证字号不糊、面板不互相压住：把舞台最小宽度撑起来。
+
+   ★ 这条规则原来写的是 `width: 100vw` —— 那会把 #stage 主规则里的
+     1400px 下限**整个覆盖掉**，恰好在这个最需要下限的分支上失效。
+     改成和主规则同一种写法：先算出宽度，再和下限取大。
+   =========================================================================== */
+@media (max-aspect-ratio: 4/3) {
+    #stage {
+        width: max(1300px, 100vw);
+        height: max(731.25px, calc(100vw * 9 / 16));
+    }
+}
