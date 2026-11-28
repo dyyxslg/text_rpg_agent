@@ -97,7 +97,7 @@
   `tool_call_id` 导致部分兼容服务返回 400
 - 流式版本使用同一套循环，工具调用的参数分片会按 `index` 累积后再执行
 
-不依赖 LangChain / hello-agents 等框架：每一层都可读、可测，换模型厂商只改 `.env` 三项。
+不依赖 LangChain 等第三方 Agent 框架：每一层都可读、可测，换模型厂商只改 `.env` 三项。
 
 ### 2. 三层记忆 + 混合检索
 
@@ -304,4 +304,4 @@ LLM-as-judge 成本高、波动大，不适合每次提交都跑。检索层用 
 ## 作者
 
 - GitHub: [@dyyxslg](https://github.com/dyyxslg)
-- 项目：`text_rpg_agent`（建议将该目录作为独立仓库根目录，不要把整个 hello-agents 教程仓一起提交）
+- 项目：`text_rpg_agent`（建议将该目录作为独立仓库根目录，不要把教程仓一起提交）
