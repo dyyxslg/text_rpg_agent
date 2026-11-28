@@ -8,7 +8,8 @@
    【用到的接口】
      GET  /health                         健康检查（含 llm_ok：大模型能不能用）
      GET  /api/npcs                       NPC 列表（原有的接口，没改）
-     POST /api/chat                       NPC 对话（原有的接口，字段一个没变）
+     POST /api/chat                       NPC 对话（完整响应）
+     POST /api/chat/stream                NPC 对话（SSE 流式，逐 token）
      POST /api/game/roll                  掷骰判定（快，不调大模型）
      GET  /api/game/state/{player_id}     好感度 / 任务 / 线索
      GET  /api/game/scenes                场景与 NPC 归属
@@ -116,6 +117,106 @@
                 npc_id: npcId,
                 message: message
             }, { timeout: 180000 });
+        },
+
+        /**
+         * 与 NPC 流式对话（SSE）。
+         *
+         * 与 chat() 参数相同，区别是文字会一段段回调过来，
+         * 玩家不用等整段生成完才看到回复。
+         *
+         * @param {string} playerId
+         * @param {string} npcId
+         * @param {string} message
+         * @param {object} handlers {onMeta, onToken, onTool, onError}
+         * @returns {Promise<object>} resolve 为 done 事件的完整数据
+         */
+        chatStream: function (playerId, npcId, message, handlers) {
+            handlers = handlers || {};
+            var url = BASE + '/api/chat/stream';
+            var payload = {
+                player_id: playerId,
+                npc_id: npcId,
+                message: message
+            };
+
+            // 老浏览器没有 ReadableStream 时退回普通接口
+            if (!global.fetch || !global.TextDecoder) {
+                return API.chat(playerId, npcId, message);
+            }
+
+            return global.fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            }).then(function (resp) {
+                if (!resp.ok) {
+                    return resp.text().then(function (text) {
+                        var detail = text || ('HTTP ' + resp.status);
+                        try {
+                            var parsed = JSON.parse(text);
+                            detail = parsed.detail || detail;
+                        } catch (e) { /* 非 JSON 错误体，保持原样 */ }
+                        throw new ApiError(detail, resp.status, null);
+                    });
+                }
+                if (!resp.body || !resp.body.getReader) {
+                    return API.chat(playerId, npcId, message);
+                }
+
+                var reader = resp.body.getReader();
+                var decoder = new global.TextDecoder('utf-8');
+                var buffer = '';
+                var finalData = null;
+
+                function handleBlock(block) {
+                    var eventName = '';
+                    var dataLines = [];
+                    block.split('\n').forEach(function (line) {
+                        if (line.indexOf('event:') === 0) {
+                            eventName = line.slice(6).trim();
+                        } else if (line.indexOf('data:') === 0) {
+                            dataLines.push(line.slice(5).trim());
+                        }
+                    });
+                    if (!eventName) { return; }
+
+                    var data = {};
+                    try { data = JSON.parse(dataLines.join('\n')); } catch (e) { data = {}; }
+
+                    if (eventName === 'token' && handlers.onToken) {
+                        handlers.onToken(data.text || '');
+                    } else if (eventName === 'meta' && handlers.onMeta) {
+                        handlers.onMeta(data);
+                    } else if (eventName === 'tool_call' && handlers.onTool) {
+                        handlers.onTool(data);
+                    } else if (eventName === 'done') {
+                        finalData = data;
+                    } else if (eventName === 'error') {
+                        throw new ApiError(data.message || '流式对话失败', 500, data);
+                    }
+                }
+
+                function pump() {
+                    return reader.read().then(function (result) {
+                        if (result.done) {
+                            return finalData || {};
+                        }
+                        buffer += decoder.decode(result.value, { stream: true });
+                        var parts = buffer.split('\n\n');
+                        buffer = parts.pop();          // 最后一段可能不完整，留到下次
+                        for (var i = 0; i < parts.length; i++) {
+                            handleBlock(parts[i]);
+                        }
+                        return pump();
+                    });
+                }
+
+                return pump();
+            }).catch(function (err) {
+                if (err instanceof ApiError) { throw err; }
+                throw new ApiError('流式连接中断：' + (err && err.message ? err.message : err), 0, null);
+            });
         },
 
         /**

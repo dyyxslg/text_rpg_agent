@@ -17,6 +17,7 @@ from src.api import deps
 from src.api.schemas import HealthResponse
 from src.utils.config import settings
 from src.utils.logger import log_api
+from src.utils.metrics import METRICS
 
 router = APIRouter(tags=["系统"])
 
@@ -87,4 +88,25 @@ async def health() -> HealthResponse:
         memory_total=memory_total,
         active_sessions=int(pool_stats.get("active_sessions", 0)),
         tool_calling=bool(pool_stats.get("tool_calling", False)),
+        retrieval_mode=settings.RETRIEVAL_MODE,
+        embedding_backend=settings.EMBEDDING_BACKEND,
+        vector_total=_vector_total(),
+        guardrails=settings.GUARDRAILS_ENABLED,
     )
+
+
+@router.get(
+    "/api/metrics",
+    summary="运行指标",
+    description="累计 token 用量、成本、平均延迟、工具调用次数与护栏命中次数。",
+)
+async def metrics() -> dict:
+    log_api("GET /api/metrics", {})
+    return METRICS.snapshot()
+
+
+def _vector_total() -> int:
+    try:
+        return int(deps.get_store().vector_stats().get("total_vectors", 0))
+    except Exception:
+        return 0

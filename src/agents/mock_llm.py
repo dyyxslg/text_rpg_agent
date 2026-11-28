@@ -11,14 +11,14 @@
    也能保证每次都花钱调 API 的问题不存在。
 
 ====================================================================
-它如何"假装"成 HelloAgentsLLM
+它如何与真实客户端保持一致
 ====================================================================
-hello-agents 的 SimpleAgent 只用到 llm 的这几个成员（已核对源码）：
-    llm.model        —— 字符串（TokenCounter 要用）
-    llm.temperature  —— 可选
-    llm.max_tokens   —— 可选
-    llm.invoke(messages, **kwargs) -> 带 .content 的对象
-所以本类按鸭子类型实现这几个成员即可，不需要继承任何基类。
+本类实现与 OpenAICompatibleClient 相同的调用协议：
+    llm.model
+    llm.complete(messages, tools=..., **kwargs) -> LLMResponse
+    llm.stream(messages, tools=..., **kwargs)   -> Iterator[StreamEvent]
+    llm.invoke(messages, **kwargs)              -> LLMResponse（摘要器兼容）
+所以业务代码无需区分模拟/真实模型。
 
 ====================================================================
 它做了什么"聪明"的事
@@ -37,8 +37,9 @@ from __future__ import annotations
 import json
 import re
 import time
-from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional
+
+from src.llm.client import LLMResponse, StreamEvent
 
 # 从 system prompt 里抠出各段落用的正则（与 prompt_builder 的模板标题对应）
 _MEMORY_BLOCK_RE = re.compile(r"【你记得的往事】(.*?)(?:\n【|\Z)", re.DOTALL)
@@ -56,20 +57,12 @@ _GENERIC_TEMPLATES = [
 ]
 
 
-@dataclass
-class MockLLMResponse:
-    """模拟 LLMResponse：只需要 .content，另外两个字段是让框架的统计逻辑不报错"""
-
-    content: str
-    usage: Dict[str, int] = field(
-        default_factory=lambda: {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
-    )
-    latency_ms: int = 0
-    model: str = "mock"
+# 兼容旧名字：Notebook / 测试里可能有地方引用 MockLLMResponse
+MockLLMResponse = LLMResponse
 
 
 class MockLLM:
-    """本地模拟大模型（鸭子类型兼容 HelloAgentsLLM）"""
+    """本地模拟大模型，实现与 OpenAICompatibleClient 相同的调用协议。"""
 
     def __init__(
         self,
@@ -87,8 +80,18 @@ class MockLLM:
     # ------------------------------------------------------------------
     # 主要接口
     # ------------------------------------------------------------------
-    def invoke(self, messages: List[Dict[str, str]], **kwargs: Any) -> MockLLMResponse:
-        """根据提示词内容判断是哪种请求，返回对应的模拟结果。"""
+    def complete(
+        self,
+        messages: List[Dict[str, str]],
+        tools: Optional[List[Dict[str, Any]]] = None,
+        tool_choice: Optional[str] = None,
+        **kwargs: Any,
+    ) -> LLMResponse:
+        """根据提示词内容判断是哪种请求，返回对应的模拟结果。
+
+        模拟模型不会主动发起工具调用（tools 参数被忽略），因此用它跑
+        Agent 主链路时走的是「单轮生成」，适合离线单元测试。
+        """
         start = time.perf_counter()
         self.call_count += 1
 
@@ -109,15 +112,44 @@ class MockLLM:
             content = self._mock_dialogue(system_text, user_text)
 
         elapsed_ms = int((time.perf_counter() - start) * 1000)
-        return MockLLMResponse(content=content, latency_ms=elapsed_ms + 1)
+        return LLMResponse(
+            content=content,
+            usage={
+                "prompt_tokens": len(system_text) + len(user_text),
+                "completion_tokens": len(content),
+                "total_tokens": len(system_text) + len(user_text) + len(content),
+            },
+            model=self.model,
+            latency_ms=elapsed_ms + 1,
+            finish_reason="stop",
+        )
 
-    # 兼容流式接口：SimpleAgent 只在显式调用 stream_invoke 时才会用到，
-    # 这里给出一个最小实现，避免 AttributeError。
+    def invoke(self, messages: List[Dict[str, str]], **kwargs: Any) -> LLMResponse:
+        """兼容摘要器的旧调用方式。"""
+        return self.complete(messages, **kwargs)
+
+    def stream(
+        self,
+        messages: List[Dict[str, str]],
+        tools: Optional[List[Dict[str, Any]]] = None,
+        tool_choice: Optional[str] = None,
+        **kwargs: Any,
+    ) -> Iterator[StreamEvent]:
+        """把完整回复按小块吐出，模拟流式输出的节奏。"""
+        response = self.complete(messages, tools=tools, **kwargs)
+        text = response.content
+        for i in range(0, len(text), 6):
+            yield StreamEvent(type="delta", content=text[i : i + 6])
+        yield StreamEvent(type="done", usage=response.usage, finish_reason="stop")
+
+    # 旧框架用过的名字，保留以免 Notebook 里残留调用报 AttributeError
     def stream_invoke(self, messages: List[Dict[str, str]], **kwargs: Any):
-        yield self.invoke(messages, **kwargs).content
+        for event in self.stream(messages, **kwargs):
+            if event.type == "delta":
+                yield event.content
 
     def think(self, messages: List[Dict[str, str]], **kwargs: Any):
-        yield self.invoke(messages, **kwargs).content
+        yield self.complete(messages, **kwargs).content
 
     # ------------------------------------------------------------------
     # 内部：模拟对话
@@ -243,7 +275,7 @@ def build_llm(use_mock: bool = False, **kwargs: Any):
 
     Args:
         use_mock: True 时返回 MockLLM，不发起任何网络请求
-        **kwargs: 传给 HelloAgentsLLM 的参数（model/api_key/base_url/temperature/max_tokens）
+        **kwargs: model / api_key / base_url / temperature / max_tokens / timeout
     """
     if use_mock:
         return MockLLM(
@@ -252,8 +284,13 @@ def build_llm(use_mock: bool = False, **kwargs: Any):
             max_tokens=kwargs.get("max_tokens", 512),
         )
 
-    # 延迟导入：只有真的要用真模型时才 import hello_agents，
-    # 让 mock 模式和记忆管理器单元测试可以在没装框架的环境里跑
-    from hello_agents import HelloAgentsLLM
+    from src.llm.client import OpenAICompatibleClient
 
-    return HelloAgentsLLM(**kwargs)
+    return OpenAICompatibleClient(
+        model=kwargs.get("model", "deepseek-chat"),
+        api_key=kwargs.get("api_key", ""),
+        base_url=kwargs.get("base_url", "https://api.deepseek.com/v1"),
+        temperature=kwargs.get("temperature", 0.85),
+        max_tokens=kwargs.get("max_tokens", 512),
+        timeout=kwargs.get("timeout", 60),
+    )

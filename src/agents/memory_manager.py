@@ -4,9 +4,8 @@
 ====================================================================
 一、为什么自己实现？
 ====================================================================
-hello-agents 框架在 0.2.x 版本中自带 `hello_agents.memory` 子模块，
-但本项目所用的 1.0.0 版本已移除该模块。因此这里依据框架文档
-《第八章 记忆与检索》所描述的设计规范自行实现，以保持：
+本项目参考《Hello-Agents》第八章「记忆与检索」的设计口径自行实现
+（不依赖该框架），以保持：
   - 类名与字段命名一致（MemoryItem / MemoryConfig / MemoryManager）
   - 检索打分公式一致：(相关度 × 时间衰减) × (0.8 + 重要性 × 0.4)
   - 固化与遗忘的策略口径一致（consolidate / forget 三策略）
@@ -60,6 +59,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+
+import numpy as np
 
 from src.utils.config import settings
 from src.utils.logger import log_consolidate, log_forget, log_info, log_warning
@@ -286,6 +287,18 @@ class MemoryStore:
         updated_at           TEXT NOT NULL,
         PRIMARY KEY (player_id, npc_id)
     );
+
+    -- 记忆向量表：稠密检索用的 embedding，按记忆 id 一一对应。
+    -- model/dim 一起存，换模型后旧向量自动失效（读取时校验），
+    -- 避免「512 维模型查 768 维向量」的静默错误。
+    CREATE TABLE IF NOT EXISTS memory_vectors (
+        memory_id  TEXT PRIMARY KEY
+                   REFERENCES memories(id) ON DELETE CASCADE,
+        model      TEXT NOT NULL,
+        dim        INTEGER NOT NULL,
+        vector     BLOB NOT NULL,
+        updated_at TEXT NOT NULL
+    );
     """
 
     def __init__(self, db_path: Optional[Path] = None):
@@ -305,6 +318,8 @@ class MemoryStore:
             # WAL 模式：读写并发更好，适合「一边对话一边查询记忆」
             self._conn.execute("PRAGMA journal_mode=WAL")
             self._conn.execute("PRAGMA synchronous=NORMAL")
+            # 打开外键：删除记忆时自动级联删除对应的向量
+            self._conn.execute("PRAGMA foreign_keys=ON")
             self._conn.executescript(self._SCHEMA)
             self._conn.commit()
 
@@ -403,6 +418,93 @@ class MemoryStore:
             )
             self._conn.commit()
         return max(0, int(removed))
+
+    # ---------------- 记忆向量：读写 ----------------
+    def upsert_vectors(
+        self,
+        items: Sequence[Tuple[str, np.ndarray]],
+        model: str,
+    ) -> None:
+        """批量写入/覆盖记忆向量。
+
+        Args:
+            items: [(memory_id, 已 L2 归一化的 float32 向量)]
+            model: embedding 模型标识（换模型后旧向量自动失效）
+        """
+        if not items:
+            return
+        now = datetime.now().isoformat()
+        rows = [
+            (mem_id, model, int(len(vec)), np.asarray(vec, dtype=np.float32).tobytes(), now)
+            for mem_id, vec in items
+            if mem_id and vec is not None
+        ]
+        if not rows:
+            return
+        with self._lock:
+            self._conn.executemany(
+                """
+                INSERT INTO memory_vectors (memory_id, model, dim, vector, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(memory_id) DO UPDATE SET
+                    model=excluded.model,
+                    dim=excluded.dim,
+                    vector=excluded.vector,
+                    updated_at=excluded.updated_at
+                """,
+                rows,
+            )
+            self._conn.commit()
+
+    def get_vectors(
+        self,
+        ids: Sequence[str],
+        model: str,
+    ) -> Dict[str, np.ndarray]:
+        """读取指定记忆的向量；模型不匹配或维度损坏的记录会被跳过。"""
+        ids = list(ids)
+        if not ids:
+            return {}
+        placeholders = ",".join("?" * len(ids))
+        with self._lock:
+            rows = self._conn.execute(
+                f"""
+                SELECT memory_id, dim, vector
+                  FROM memory_vectors
+                 WHERE memory_id IN ({placeholders}) AND model = ?
+                """,
+                [*ids, model],
+            ).fetchall()
+
+        result: Dict[str, np.ndarray] = {}
+        for row in rows:
+            try:
+                vec = np.frombuffer(row["vector"], dtype=np.float32).copy()
+            except (ValueError, TypeError):
+                continue
+            if len(vec) != int(row["dim"]) or len(vec) == 0:
+                continue
+            result[row["memory_id"]] = vec
+        return result
+
+    def delete_vectors(self, ids: Iterable[str]) -> int:
+        ids = list(ids)
+        if not ids:
+            return 0
+        placeholders = ",".join("?" * len(ids))
+        with self._lock:
+            cursor = self._conn.execute(
+                f"DELETE FROM memory_vectors WHERE memory_id IN ({placeholders})", ids
+            )
+            self._conn.commit()
+            return cursor.rowcount
+
+    def vector_stats(self) -> Dict[str, Any]:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT COUNT(*) AS n, COALESCE(MAX(dim), 0) AS dim FROM memory_vectors"
+            ).fetchone()
+        return {"total_vectors": int(row["n"]), "dim": int(row["dim"])}
 
     # ---------------- 记忆行：读 ----------------
     def fetch_memories(
@@ -672,6 +774,103 @@ class MemoryManager:
             MemoryType.SEMANTIC: enable_semantic,
         }
 
+        # 检索后端懒加载：只有真的需要稠密检索时才加载 embedding 模型，
+        # 避免纯词法模式（离线测试）被模型下载拖慢。
+        self._embedder = None
+        self._embedder_ready = False
+
+    # ==================== 检索后端 ====================
+    @property
+    def embedder(self):
+        if not self._embedder_ready:
+            self._embedder_ready = True
+            try:
+                from src.retrieval.embedder import get_embedder
+
+                self._embedder = get_embedder()
+            except Exception as exc:  # noqa: BLE001 embedding 不可用不能拖垮主流程
+                self._embedder = None
+                log_warning(f"[记忆检索] embedding 后端加载失败，降级为词法检索：{exc}")
+        return self._embedder
+
+    @property
+    def effective_retrieval_mode(self) -> str:
+        """实际生效的检索模式（处理 auto 与降级）。"""
+        mode = (settings.RETRIEVAL_MODE or "tfidf").strip().lower()
+        if mode == "auto":
+            mode = "hybrid" if self.embedder is not None else "bm25"
+        if mode in {"dense", "hybrid"} and self.embedder is None:
+            mode = "bm25" if mode == "hybrid" else "tfidf"
+        if mode not in {"tfidf", "bm25", "dense", "hybrid"}:
+            mode = "tfidf"
+        return mode
+
+    def _dense_scores(self, query: str, candidates: Sequence[MemoryItem]) -> List[float]:
+        """计算查询与候选记忆的稠密语义相似度。"""
+        embedder = self.embedder
+        if embedder is None:
+            return [0.0] * len(candidates)
+
+        try:
+            vectors = self._ensure_vectors(candidates, embedder)
+            query_vec = embedder.embed_query(query)
+            from src.retrieval.embedder import cosine
+
+            return [
+                cosine(query_vec, vectors.get(item.id)) if item.id in vectors else 0.0
+                for item in candidates
+            ]
+        except Exception as exc:  # noqa: BLE001
+            log_warning(f"[记忆检索] 稠密打分失败，本轮降级为词法：{exc}")
+            return [0.0] * len(candidates)
+
+    def _bm25_scores(self, query: str, candidates: Sequence[MemoryItem]) -> List[float]:
+        try:
+            from src.retrieval.bm25 import BM25
+
+            return BM25([item.content for item in candidates]).scores(query)
+        except Exception as exc:  # noqa: BLE001
+            log_warning(f"[记忆检索] BM25 打分失败：{exc}")
+            return [0.0] * len(candidates)
+
+    def _ensure_vectors(
+        self,
+        candidates: Sequence[MemoryItem],
+        embedder,
+    ) -> Dict[str, np.ndarray]:
+        """确保候选记忆都有当前模型的向量，返回 {memory_id: vector}。
+
+        这是「懒索引」：老数据（本次改造前写入的记忆）没有向量，
+        第一次被检索时批量补算，之后直接读库。这样不需要数据迁移脚本。
+        """
+        model = embedder.model_id
+        ids = [item.id for item in candidates]
+        vectors = self.store.get_vectors(ids, model)
+
+        missing = [item for item in candidates if item.id not in vectors]
+        if missing:
+            try:
+                arr = embedder.embed_documents([item.content for item in missing])
+                pairs = [(item.id, arr[i]) for i, item in enumerate(missing)]
+                self.store.upsert_vectors(pairs, model)
+                vectors.update({item.id: arr[i] for i, item in enumerate(missing)})
+            except Exception as exc:  # noqa: BLE001
+                log_warning(f"[记忆检索] 补算记忆向量失败：{exc}")
+        return vectors
+
+    def _index_memory(self, item: MemoryItem) -> None:
+        """记忆写入时同步生成向量（best-effort，失败不影响写入）。"""
+        if self.effective_retrieval_mode not in {"dense", "hybrid"}:
+            return
+        embedder = self.embedder
+        if embedder is None:
+            return
+        try:
+            vector = embedder.embed_query(item.content)
+            self.store.upsert_vectors([(item.id, vector)], embedder.model_id)
+        except Exception as exc:  # noqa: BLE001
+            log_warning(f"[记忆检索] 记忆向量写入失败（将在检索时补算）：{exc}")
+
     # ==================== 轮次 ====================
     def begin_turn(self) -> int:
         """开始新的一轮对话，返回累计轮数。
@@ -728,6 +927,8 @@ class MemoryManager:
             },
         )
         self.store.insert_memory(item, self.player_id, self.npc_id)
+        # 稠密检索需要向量；词法模式会直接跳过，不产生额外开销
+        self._index_memory(item)
 
         # 短期记忆超出容量时，顺手做一次维护（过期清理 + 容量淘汰）
         if memory_type == MemoryType.WORKING:
@@ -825,15 +1026,54 @@ class MemoryManager:
         query_tokens = tokenize_unique(query)
         query_vector = tfidf_vector(query_tokens, idf)
 
+        vector_scores = [
+            cosine_similarity(query_vector, tfidf_vector(tokens, idf))
+            for tokens in doc_tokens
+        ]
+        keyword_scores = [
+            keyword_coverage(query_tokens, set(tokens), idf) for tokens in doc_tokens
+        ]
+        base_scores = [
+            v * self.config.vector_weight + k * self.config.keyword_weight
+            for v, k in zip(vector_scores, keyword_scores)
+        ]
+
+        mode = self.effective_retrieval_mode
+        dense_values: Optional[List[float]] = None
+        bm25_values: Optional[List[float]] = None
+        fused_values: List[float] = base_scores
+
+        if mode in {"dense", "hybrid"}:
+            dense_values = self._dense_scores(query, candidates)
+        if mode in {"bm25", "hybrid"}:
+            bm25_values = self._bm25_scores(query, candidates)
+
+        if mode == "hybrid" and dense_values is not None and bm25_values is not None:
+            from src.retrieval.hybrid import min_max
+
+            weights = {
+                "dense": settings.HYBRID_DENSE_WEIGHT,
+                "bm25": settings.HYBRID_BM25_WEIGHT,
+                "tfidf": settings.HYBRID_TFIDF_WEIGHT,
+            }
+            total_weight = sum(weights.values()) or 1.0
+            fused = (
+                min_max(dense_values) * weights["dense"]
+                + min_max(bm25_values) * weights["bm25"]
+                + min_max(base_scores) * weights["tfidf"]
+            ) / total_weight
+            fused_values = [float(x) for x in fused]
+        elif mode == "dense" and dense_values is not None:
+            fused_values = [max(0.0, float(x)) for x in dense_values]
+        elif mode == "bm25" and bm25_values is not None:
+            from src.retrieval.hybrid import min_max
+
+            fused_values = [float(x) for x in min_max(bm25_values)]
+
         scored: List[MemoryItem] = []
-        for item, tokens in zip(candidates, doc_tokens):
-            # 1) 相关度：第 8 章的 base_relevance = vector×0.7 + keyword×0.3
-            vector_score = cosine_similarity(query_vector, tfidf_vector(tokens, idf))
-            keyword_score = keyword_coverage(query_tokens, set(tokens), idf)
-            base_relevance = (
-                vector_score * self.config.vector_weight
-                + keyword_score * self.config.keyword_weight
-            )
+        for i, item in enumerate(candidates):
+            # 1) 相关度：tfidf / bm25 / dense / hybrid 四选一
+            relevance = fused_values[i]
 
             # 2) 时间衰减
             time_decay = self._calculate_time_decay(item, now)
@@ -845,16 +1085,22 @@ class MemoryManager:
             )
 
             # 4) 最终打分：(相关度 × 时间衰减) × 重要性权重
-            final_score = base_relevance * time_decay * importance_weight
+            final_score = relevance * time_decay * importance_weight
 
             item.score = final_score
-            item.score_detail = {
-                "vector_score": vector_score,
-                "keyword_score": keyword_score,
-                "base_relevance": base_relevance,
+            detail: Dict[str, float] = {
+                "vector_score": vector_scores[i],
+                "keyword_score": keyword_scores[i],
+                "base_relevance": base_scores[i],
+                "relevance": relevance,
                 "time_decay": time_decay,
                 "importance_weight": importance_weight,
             }
+            if dense_values is not None:
+                detail["dense_score"] = dense_values[i]
+            if bm25_values is not None:
+                detail["bm25_score"] = bm25_values[i]
+            item.score_detail = detail
             if final_score > 0:
                 scored.append(item)
 

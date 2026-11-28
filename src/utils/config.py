@@ -84,9 +84,8 @@ class Settings:
     TEST_CASES_FILE: Path = DATA_DIR / "test_cases.json"
 
     # ==================== 大模型配置 ====================
-    # 说明：hello-agents 的 HelloAgentsLLM 会自动读取
-    # LLM_MODEL_ID / LLM_API_KEY / LLM_BASE_URL / LLM_TIMEOUT 这四个环境变量，
-    # 这里再读一遍是为了能在启动日志里打印、并支持显式传给 Agent。
+    # 说明：OpenAI 兼容协议只需要模型名 / Key / Base URL 三项；
+    # 这里集中读取，便于启动日志打印与显式传给 Agent。
     LLM_MODEL_ID: str = _get_str("LLM_MODEL_ID", "deepseek-chat")
     LLM_API_KEY: str = _get_str("LLM_API_KEY", "")
     LLM_BASE_URL: str = _get_str("LLM_BASE_URL", "https://api.deepseek.com/v1")
@@ -94,6 +93,23 @@ class Settings:
     # NPC 回复需要一点发挥空间，温度比默认 0.7 略高
     LLM_TEMPERATURE: float = _get_float("LLM_TEMPERATURE", 0.85)
     LLM_MAX_TOKENS: int = _get_int("LLM_MAX_TOKENS", 512)
+    # Agent 工具循环最多几轮（防止模型反复调工具把一轮对话拖死）
+    LLM_MAX_TOOL_ITERATIONS: int = _get_int("LLM_MAX_TOOL_ITERATIONS", 3)
+    # 成本统计单价（元 / 百万 token）。不同服务商价格不同，故放在配置里；
+    # 不填则只统计 token，不计算金额。
+    LLM_INPUT_PRICE_PER_M: float = _get_float("LLM_INPUT_PRICE_PER_M", 0.0)
+    LLM_OUTPUT_PRICE_PER_M: float = _get_float("LLM_OUTPUT_PRICE_PER_M", 0.0)
+
+    # ==================== 检索配置 ====================
+    # tfidf / bm25 / dense / hybrid / auto
+    RETRIEVAL_MODE: str = _get_str("RETRIEVAL_MODE", "hybrid").lower()
+    # auto / fastembed / hash / none
+    EMBEDDING_BACKEND: str = _get_str("EMBEDDING_BACKEND", "auto").lower()
+    EMBEDDING_MODEL: str = _get_str("EMBEDDING_MODEL", "BAAI/bge-small-zh-v1.5")
+    # hybrid 模式下三路分数的权重（会各自 min-max 归一化）
+    HYBRID_DENSE_WEIGHT: float = _get_float("HYBRID_DENSE_WEIGHT", 0.60)
+    HYBRID_BM25_WEIGHT: float = _get_float("HYBRID_BM25_WEIGHT", 0.30)
+    HYBRID_TFIDF_WEIGHT: float = _get_float("HYBRID_TFIDF_WEIGHT", 0.10)
 
     # ==================== 服务配置 ====================
     API_TITLE: str = "RPG NPC 对话系统 API"
@@ -129,8 +145,12 @@ class Settings:
     # ==================== 调试开关 ====================
     # 无 API Key 时置 true，用本地模拟回复跑通全链路（记忆、接口照常工作）
     LLM_MOCK: bool = _get_bool("LLM_MOCK", False)
-    # 是否允许 NPC 主动调用工具（记忆检索 / 时间查询）
-    ENABLE_TOOL_CALLING: bool = _get_bool("ENABLE_TOOL_CALLING", False)
+    # 是否允许 NPC 主动调用工具（记忆检索 / 时间查询）。
+    # 现在是完整实现：工具调用轮次会记录到 tool_trace，且不会被持久化进
+    # 对话历史（避免孤立的 tool_call_id 导致下一轮 400）。
+    ENABLE_TOOL_CALLING: bool = _get_bool("ENABLE_TOOL_CALLING", True)
+    # Prompt Injection 护栏开关
+    GUARDRAILS_ENABLED: bool = _get_bool("GUARDRAILS_ENABLED", True)
 
     # ==================== 派生属性 ====================
     @property
@@ -231,7 +251,9 @@ class Settings:
             f"  长期记忆  : 上限 {self.MAX_EPISODIC_CAPACITY} 条，"
             f"重要性阈值 {self.IMPORTANCE_THRESHOLD}\n"
             f"  记忆固化  : 每 {self.CONSOLIDATE_EVERY_N_TURNS} 轮触发一次\n"
-            f"  工具调用  : {'开启' if self.ENABLE_TOOL_CALLING else '关闭'}"
+            f"  工具调用  : {'开启' if self.ENABLE_TOOL_CALLING else '关闭'}\n"
+            f"  检索模式  : {self.RETRIEVAL_MODE}（embedding={self.EMBEDDING_BACKEND}）\n"
+            f"  安全护栏  : {'开启' if self.GUARDRAILS_ENABLED else '关闭'}"
         )
 
 

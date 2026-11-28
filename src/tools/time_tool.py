@@ -1,11 +1,10 @@
-"""
-时间工具：让 NPC 知道"现在是什么时候"
+"""时间工具：让 NPC 知道「现在是什么时候」。
 
 ====================================================================
 为什么 RPG 里的 NPC 需要知道时间？
 ====================================================================
 玩家会说「天都黑了，你还开着炉子？」「我明天再来」这类话。
-如果 NPC 不知道游戏内时间，就无法自然地回应——这是沉浸感的一部分。
+如果 NPC 不知道游戏内时间，就无法自然地回应 —— 这是沉浸感的一部分。
 
 ====================================================================
 游戏内时间怎么来的？
@@ -21,21 +20,16 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Dict, List
+from typing import Any, Dict
 
-from hello_agents.tools.base import Tool, ToolParameter
-from hello_agents.tools.response import ToolResponse
+from src.tools.base import Tool, ToolResponse
 
 
 # ===========================================================================
 # 游戏内时钟
 # ===========================================================================
 class GameClock:
-    """把「对话轮数」映射成「游戏内时刻」。
-
-    这是本项目的简化设计：真实游戏里时间由游戏引擎推进，
-    这里用轮数代替，好处是无需额外状态、重启后仍可由轮数复现同一时刻。
-    """
+    """把「对话轮数」映射成「游戏内时刻」。"""
 
     # 一天的时段划分（开始小时, 名称）
     _PERIODS = (
@@ -50,11 +44,6 @@ class GameClock:
     )
 
     def __init__(self, start_hour: float = 8.0, minutes_per_turn: int = 10):
-        """
-        Args:
-            start_hour: 第 1 轮对话时的游戏内时刻（小时，8.0 表示早上 8 点）
-            minutes_per_turn: 每轮对话推进多少游戏内分钟
-        """
         self.start_hour = start_hour
         self.minutes_per_turn = max(0, minutes_per_turn)
 
@@ -75,7 +64,6 @@ class GameClock:
         }
 
     def _period_of(self, hour: int) -> str:
-        """把小时数转成中文时段名"""
         period = self._PERIODS[0][1]
         for start, name in self._PERIODS:
             if hour >= start:
@@ -93,9 +81,8 @@ class TimeTool(Tool):
         """
         Args:
             clock: 游戏时钟
-            turn_getter: 一个返回「当前轮数」的可调用对象。
-                         传函数而不是传数值，是因为轮数每轮都在变，
-                         构造时就固定下来会永远返回旧值。
+            turn_getter: 返回「当前轮数」的可调用对象。传函数而不是数值，
+                         是因为轮数每轮都在变，构造时固定会永远返回旧值。
         """
         super().__init__(
             name="check_time",
@@ -103,13 +90,10 @@ class TimeTool(Tool):
                 "查询当前的时间。当玩家问「现在几点了」「天亮了没」"
                 "「过了多久了」，或者你想描述当下的光线与时辰时，调用本工具。"
             ),
-            expandable=False,
+            parameters=[],
         )
         self.clock = clock
         self.turn_getter = turn_getter
-
-    def get_parameters(self) -> List[ToolParameter]:
-        return []  # 无参数
 
     def run(self, parameters: Dict[str, Any]) -> ToolResponse:
         try:

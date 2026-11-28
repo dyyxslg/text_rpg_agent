@@ -85,6 +85,33 @@ class LatencyModel(BaseModel):
     total: int = 0
 
 
+class UsageModel(BaseModel):
+    """本轮 token 用量。"""
+
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+
+
+class ToolTraceModel(BaseModel):
+    """一次工具调用轨迹（模型调了什么、参数是什么、结果状态）。"""
+
+    name: str
+    arguments: Dict[str, Any] = Field(default_factory=dict)
+    status: str = "success"
+    text: str = ""
+    error: Optional[str] = None
+
+
+class GuardModel(BaseModel):
+    """护栏命中情况。"""
+
+    blocked: bool = False
+    risk: float = 0.0
+    reasons: List[str] = Field(default_factory=list)
+    sanitized: bool = False
+
+
 class ChatResponse(BaseModel):
     """对话响应体"""
 
@@ -104,6 +131,15 @@ class ChatResponse(BaseModel):
     working_count: int = Field(default=0, description="当前短期记忆条数")
     episodic_count: int = Field(default=0, description="当前长期记忆条数")
     latency_ms: LatencyModel = Field(default_factory=LatencyModel)
+
+    usage: UsageModel = Field(default_factory=UsageModel, description="本轮 token 用量")
+    cost_cny: float = Field(default=0.0, description="本轮估算成本（按 .env 单价）")
+    tool_trace: List[ToolTraceModel] = Field(
+        default_factory=list, description="本轮模型发起的工具调用轨迹"
+    )
+    guard: GuardModel = Field(default_factory=GuardModel, description="护栏命中情况")
+    retrieval_mode: str = Field(default="tfidf", description="本轮实际生效的检索模式")
+    model: str = Field(default="", description="实际响应模型名")
 
     mock: bool = Field(default=False, description="是否使用了本地模拟模型（LLM_MOCK 模式）")
     error: Optional[str] = Field(default=None, description="出错时的机器码，正常为 null")
@@ -243,3 +279,7 @@ class HealthResponse(BaseModel):
     memory_total: int = 0
     active_sessions: int = 0
     tool_calling: bool = False
+    retrieval_mode: str = "tfidf"
+    embedding_backend: str = "auto"
+    vector_total: int = 0
+    guardrails: bool = True

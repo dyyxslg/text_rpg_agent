@@ -4,8 +4,7 @@
 ====================================================================
 为什么需要"池"？
 ====================================================================
-框架的 SimpleAgent 是有状态的：它内部保存着对话历史（_history）和
-system prompt。这带来两个必须解决的问题：
+AgentRuntime 是有状态的：它内部保存着对话历史和 system prompt。这带来两个必须解决的问题：
 
 1. **隔离**：玩家 A 和玩家 B 找同一个 NPC 说话时，如果共用同一个 Agent，
    A 的对话历史会混进 B 的上下文里，检索到的记忆也会互相覆盖。
@@ -28,16 +27,16 @@ system prompt。这带来两个必须解决的问题：
 
 from __future__ import annotations
 
-import contextlib
-import io
 import threading
 import time
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
+from src.agents.agent_runtime import AgentEvent
 from src.agents.memory_manager import MemoryManager, MemoryStore, get_memory_store
-from src.agents.npc_agent import ChatResult, NPCAgent, build_safe_config
+from src.agents.npc_agent import ChatResult, NPCAgent
+from src.tools.base import ToolRegistry
 from src.tools.memory_search_tool import MemorySearchTool
 from src.tools.time_tool import GameClock, TimeTool
 from src.utils.character_store import Character, CharacterStore, get_character_store
@@ -142,6 +141,21 @@ class AgentSessionPool:
             session.touch()
             return session.agent.chat(message)
 
+    def chat_stream(self, npc_id: str, player_id: str, message: str) -> Any:
+        """流式对话（SSE 端点使用）。
+
+        返回一个同步生成器；会话锁在生成器迭代期间一直持有，保证同一会话
+        的「检索 → 生成 → 写记忆」不会被另一个请求插队。
+        """
+        session = self.get_session(npc_id, player_id)
+
+        def _gen():
+            with session.lock:
+                session.touch()
+                yield from session.agent.stream_chat(message)
+
+        return _gen()
+
     def get_session(self, npc_id: str, player_id: str) -> AgentSession:
         """取得（必要时创建）会话"""
         key = self._make_key(npc_id, player_id)
@@ -240,7 +254,7 @@ class AgentSessionPool:
         组件装配关系：
             CharacterStore ──> Character（人设）
             MemoryStore    ──> MemoryManager（该玩家 × 该 NPC 的记忆作用域）
-                                   └─> NPCAgent ──> SimpleAgent（框架）
+                                   └─> NPCAgent ──> AgentRuntime（自研 Agent 循环）
             ToolRegistry   ──> 每会话独立，因为工具要绑定会话身份
         """
         character: Character = self.character_store.get(npc_id)
@@ -261,7 +275,6 @@ class AgentSessionPool:
             character=character,
             llm=self.llm,
             memory=memory,
-            framework_config=build_safe_config(),
             tool_registry=tool_registry,
             enable_tool_calling=self.enable_tool_calling,
             keep_history_turns=self.keep_history_turns,
@@ -277,21 +290,14 @@ class AgentSessionPool:
 
         必须**每会话一个**：工具实例持有 (npc_id, player_id)，
         共享会导致跨玩家串记忆，破坏本项目的记忆隔离设计。
-
-        另外，框架的 `ToolRegistry.register_tool()` 会无条件 print 一行
-        "✅ 工具 ... 已注册"，每建一个会话就打印两行会刷屏，
-        所以这里临时把 stdout 重定向掉。
         """
-        from hello_agents.tools import ToolRegistry
-
         registry = ToolRegistry()
         tools = [
             MemorySearchTool(memory, npc_name=character.name),
             TimeTool(self.game_clock, turn_getter=lambda: memory.turn_count),
         ]
-        with contextlib.redirect_stdout(io.StringIO()):
-            for tool in tools:
-                registry.register_tool(tool, auto_expand=False)
+        for tool in tools:
+            registry.register_tool(tool)
 
         log_info(f"[会话池] 为 {character.npc_id} 注册了 {len(tools)} 个工具")
         return registry

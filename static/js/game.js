@@ -197,6 +197,8 @@
         State.setPhase('rolling');
 
         var playerId = s.playerId;
+        // 流式回复会往这条日志里逐字追加，生命周期跨越多个 then，所以在函数级声明
+        var npcEntry = null;
 
         API.roll({
             player_id: playerId,
@@ -236,11 +238,31 @@
             // 所以这次判定会作为一个"事件"自然沉淀进 NPC 的记忆，
             // 下次对话他可能还会主动提起。
             State.setPhase('awaiting');
-            return API.chat(playerId, npcId, roll.narration);
+
+            // 流式对话：先推一条空日志，再逐 token 追加文字。
+            // 这样玩家能立刻看到 NPC 开始说话，而不是等几秒后整段出现。
+            npcEntry = { kind: 'npc', name: actor.name, text: '' };
+            State.pushLog(npcEntry);
+
+            return API.chatStream(playerId, npcId, roll.narration, {
+                onToken: function (text) {
+                    npcEntry.text += text;
+                    State.notify();
+                },
+                onTool: function (tool) {
+                    // 工具调用不打断剧情，只在控制台留痕，方便调试
+                    if (global.console && console.debug) {
+                        console.debug('[tool]', tool.name, tool.arguments, tool.status);
+                    }
+                }
+            });
 
         }).then(function (chat) {
-            var reply = (chat && chat.reply) ? chat.reply : '（对方沉默了一会儿。）';
-            State.pushLog({ kind: 'npc', name: actor.name, text: reply });
+            // 流式结束时 done 事件里已经带完整 reply；兜底处理空回复
+            if (!npcEntry.text) {
+                npcEntry.text = (chat && chat.reply) ? chat.reply : '（对方沉默了一会儿。）';
+                State.notify();
+            }
 
             // ---- 第三段：同步玩法状态 ----
             // 场景解锁与线索解锁都依赖刚才的判定结果，所以这两件事都要重取
