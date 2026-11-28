@@ -110,6 +110,12 @@ class Settings:
     HYBRID_DENSE_WEIGHT: float = _get_float("HYBRID_DENSE_WEIGHT", 0.60)
     HYBRID_BM25_WEIGHT: float = _get_float("HYBRID_BM25_WEIGHT", 0.30)
     HYBRID_TFIDF_WEIGHT: float = _get_float("HYBRID_TFIDF_WEIGHT", 0.10)
+    # Cross-Encoder 重排：默认关闭（模型约 570MB，首次加载慢）。
+    # 评测脚本会显式启用，用来量化 Top-1 提升。
+    RERANK_ENABLED: bool = _get_bool("RERANK_ENABLED", False)
+    RERANK_MODEL: str = _get_str("RERANK_MODEL", "BAAI/bge-reranker-v2-m3-int8")
+    # 只重排融合后的前 N 条，控制延迟
+    RERANK_CANDIDATES: int = _get_int("RERANK_CANDIDATES", 20)
 
     # ==================== 服务配置 ====================
     API_TITLE: str = "RPG NPC 对话系统 API"

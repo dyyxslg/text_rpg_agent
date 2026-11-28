@@ -833,6 +833,47 @@ class MemoryManager:
             log_warning(f"[记忆检索] BM25 打分失败：{exc}")
             return [0.0] * len(candidates)
 
+    def _apply_rerank(
+        self,
+        query: str,
+        candidates: Sequence[MemoryItem],
+        fused_values: List[float],
+    ) -> Tuple[List[float], Dict[int, float]]:
+        """对融合后的前 N 条做 Cross-Encoder 重排。
+
+        返回:
+            (新的 relevance 列表, {候选下标: 原始 rerank 分数})
+
+        没被重排的候选 relevance 置 0：它们本来就在 Top-N 之外，
+        而最终只取 Top-5，所以不会影响结果；这样也避免把两套分数
+        混在一起导致量纲不一致。
+        """
+        from src.retrieval.rerank import get_reranker
+
+        reranker = get_reranker()
+        if reranker is None:
+            return fused_values, {}
+
+        order = sorted(
+            range(len(candidates)),
+            key=lambda i: fused_values[i],
+            reverse=True,
+        )[: max(1, settings.RERANK_CANDIDATES)]
+        try:
+            raw_scores = reranker.score(
+                query, [candidates[i].content for i in order]
+            )
+        except Exception as exc:  # noqa: BLE001
+            log_warning(f"[记忆检索] rerank 失败，沿用融合分数：{exc}")
+            return fused_values, {}
+
+        raw_map = {idx: float(score) for idx, score in zip(order, raw_scores)}
+        lo, hi = min(raw_scores), max(raw_scores)
+        new_values = [0.0] * len(candidates)
+        for idx, score in raw_map.items():
+            new_values[idx] = (score - lo) / (hi - lo) if hi - lo > 1e-9 else 0.0
+        return new_values, raw_map
+
     def _ensure_vectors(
         self,
         candidates: Sequence[MemoryItem],
@@ -1070,6 +1111,11 @@ class MemoryManager:
 
             fused_values = [float(x) for x in min_max(bm25_values)]
 
+        # 可选：Cross-Encoder 重排。只重排融合后的前 N 条，控制延迟。
+        rerank_raw: Dict[int, float] = {}
+        if settings.RERANK_ENABLED and len(candidates) > 1:
+            fused_values, rerank_raw = self._apply_rerank(query, candidates, fused_values)
+
         scored: List[MemoryItem] = []
         for i, item in enumerate(candidates):
             # 1) 相关度：tfidf / bm25 / dense / hybrid 四选一
@@ -1100,6 +1146,8 @@ class MemoryManager:
                 detail["dense_score"] = dense_values[i]
             if bm25_values is not None:
                 detail["bm25_score"] = bm25_values[i]
+            if i in rerank_raw:
+                detail["rerank_score"] = rerank_raw[i]
             item.score_detail = detail
             if final_score > 0:
                 scored.append(item)

@@ -41,6 +41,7 @@ from src.retrieval.bm25 import BM25
 from src.retrieval.embedder import get_embedder, reset_embedder
 from src.retrieval.hybrid import lexical_base, lexical_scores, min_max, rrf_fuse
 from src.retrieval.metrics import evaluate
+from src.retrieval.rerank import get_reranker, reset_reranker as reset_reranker_model
 from src.utils.config import settings
 
 
@@ -54,15 +55,22 @@ def rank_ids(scores: np.ndarray, doc_ids: List[str]) -> List[str]:
     return [doc_ids[i] for i in order]
 
 
-def build_rankings(memories: List[dict], queries: List[dict], embedder, weights) -> Dict[str, Dict[str, List[str]]]:
+def build_rankings(
+    memories: List[dict],
+    queries: List[dict],
+    embedder,
+    weights,
+    reranker=None,
+    rerank_candidates: int = 20,
+) -> Dict[str, Dict[str, List[str]]]:
     doc_ids = [m["id"] for m in memories]
     texts = [m["text"] for m in memories]
 
     # 预计算所有查询的分数矩阵
-    per_mode: Dict[str, Dict[str, List[str]]] = {
-        mode: {}
-        for mode in ("tfidf", "bm25", "dense", "hybrid", "hybrid_rrf")
-    }
+    modes = ["tfidf", "bm25", "dense", "hybrid", "hybrid_rrf"]
+    if reranker is not None:
+        modes.append("hybrid_rerank")
+    per_mode: Dict[str, Dict[str, List[str]]] = {mode: {} for mode in modes}
 
     bm25_index = BM25(texts)
     doc_vectors = embedder.embed_documents(texts) if embedder is not None else None
@@ -94,6 +102,14 @@ def build_rankings(memories: List[dict], queries: List[dict], embedder, weights)
         rrf = rrf_fuse([bm25_scores, dense_scores, tfidf_scores])
         per_mode["hybrid_rrf"][qid] = rank_ids(rrf, doc_ids)
 
+        if reranker is not None:
+            order = list(np.argsort(-hybrid))
+            top = order[: max(1, rerank_candidates)]
+            rest = [i for i in order if i not in set(top)]
+            scores = reranker.score(query, [texts[i] for i in top])
+            reranked = [top[j] for j in np.argsort(-np.asarray(scores))]
+            per_mode["hybrid_rerank"][qid] = [doc_ids[i] for i in reranked + rest]
+
     return per_mode
 
 
@@ -124,12 +140,21 @@ def main() -> None:
     parser.add_argument("--dataset", default=str(Path(__file__).parent / "dataset.json"))
     parser.add_argument("--embedding", default="auto", choices=["auto", "fastembed", "hash"])
     parser.add_argument("--json", dest="json_path", default="")
+    parser.add_argument("--no-rerank", action="store_true", help="跳过 cross-encoder 重排")
+    parser.add_argument("--rerank-model", default=settings.RERANK_MODEL)
+    parser.add_argument("--rerank-candidates", type=int, default=20)
     args = parser.parse_args()
 
     reset_embedder()
+    reset_reranker_model()
     started = time.perf_counter()
     embedder = get_embedder(args.embedding)
     memories, queries = load_dataset(Path(args.dataset))
+
+    reranker = None
+    if not args.no_rerank:
+        print(f"加载 cross-encoder：{args.rerank_model}（首次约 570MB）...")
+        reranker = get_reranker(args.rerank_model)
 
     weights = {
         "dense": settings.HYBRID_DENSE_WEIGHT,
@@ -145,12 +170,23 @@ def main() -> None:
           f"权重：dense={weights['dense']} bm25={weights['bm25']} tfidf={weights['tfidf']}")
     print()
 
-    rankings = build_rankings(memories, queries, embedder, weights)
+    rankings = build_rankings(
+        memories,
+        queries,
+        embedder,
+        weights,
+        reranker=reranker,
+        rerank_candidates=args.rerank_candidates,
+    )
     qrels = {q["id"]: q["relevant"] for q in queries}
+
+    mode_order = ["tfidf", "bm25", "dense", "hybrid", "hybrid_rrf"]
+    if reranker is not None:
+        mode_order.append("hybrid_rerank")
 
     rows = []
     summary: Dict[str, Dict[str, float]] = {}
-    for mode in ("tfidf", "bm25", "dense", "hybrid", "hybrid_rrf"):
+    for mode in mode_order:
         metrics = evaluate(rankings[mode], qrels)
         summary[mode] = metrics
         rows.append((mode, metrics))
@@ -163,7 +199,7 @@ def main() -> None:
     print(f"{'模式':<12}{'词法 R@5':>12}{'词法 MRR':>12}{'语义 R@5':>12}{'语义 MRR':>12}{'混合 R@5':>12}{'混合 MRR':>12}")
     print("-" * 84)
     by_type: Dict[str, Dict[str, Dict[str, float]]] = {}
-    for mode in ("tfidf", "bm25", "dense", "hybrid", "hybrid_rrf"):
+    for mode in mode_order:
         detail = evaluate_by_type(rankings[mode], queries)
         by_type[mode] = detail
         cells = []
@@ -183,6 +219,16 @@ def main() -> None:
         print(f"  {key:<10} {base[key]:.3f} → {best[key]:.3f}   "
               f"({delta:+.3f}, {pct:+.1f}%)")
 
+    if "hybrid_rerank" in summary:
+        reranked = summary["hybrid_rerank"]
+        print()
+        print(f"Cross-Encoder 重排相对 Hybrid（Top-1 重点看）：")
+        for key in ("recall@1", "recall@3", "recall@5", "mrr@10", "ndcg@5"):
+            delta = reranked[key] - best[key]
+            pct = (delta / best[key] * 100) if best[key] else 0.0
+            print(f"  {key:<10} {best[key]:.3f} → {reranked[key]:.3f}   "
+                  f"({delta:+.3f}, {pct:+.1f}%)")
+
     elapsed = time.perf_counter() - started
     print()
     print(f"评测耗时：{elapsed:.2f}s")
@@ -196,6 +242,8 @@ def main() -> None:
             "query_count": len(queries),
             "embedding": getattr(embedder, "model_id", "none"),
             "weights": weights,
+            "rerank_model": getattr(reranker, "model_id", None),
+            "rerank_candidates": args.rerank_candidates,
             "summary": summary,
             "by_type": by_type,
             "elapsed_seconds": round(elapsed, 2),

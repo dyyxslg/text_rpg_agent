@@ -29,6 +29,7 @@
 |---|---|---|
 | 三层记忆 | 工作记忆（原文）/ 情景记忆（摘要）/ 玩家画像（结构化事实） | `src/agents/memory_manager.py` |
 | 混合检索 | BM25 + BGE 稠密向量 + TF-IDF，min-max 加权融合 | `src/retrieval/` |
+| 重排 | Cross-Encoder（BGE reranker ONNX），召回 Top-20 后逐对打分 | `src/retrieval/rerank.py` |
 | 自研 Agent 运行时 | Function Calling 循环、工具执行、多轮迭代、历史裁剪 | `src/agents/agent_runtime.py` |
 | 工具 | `recall_memory`（主动翻记忆）、`check_time`（游戏内时间） | `src/tools/` |
 | 流式输出 | SSE，事件：`meta / token / tool_call / done` | `src/api/routes/chat.py` |
@@ -36,7 +37,7 @@
 | 遗忘策略 | 重要性 / 时间 / 容量三种淘汰 | `memory_manager.forget_memories()` |
 | 安全护栏 | 指令覆盖、角色劫持、提示词套取检测 + 输出泄漏检查 | `src/security/guardrails.py` |
 | 可观测性 | token 用量、成本、工具轨迹、检索耗时、护栏命中 | `src/utils/metrics.py` |
-| 离线评测 | 48 条记忆 / 26 条查询，Recall@K / MRR / nDCG | `eval/retrieval_eval.py` |
+| 离线评测 | 48 条记忆 / 26 条查询，Recall@K / MRR / nDCG；含 rerank 消融 | `eval/retrieval_eval.py` |
 
 ---
 
@@ -117,6 +118,7 @@ final     = relevance × time_decay × (0.8 + importance × 0.4)
 - **向量持久化**：SQLite `memory_vectors` 表，按 `memory_id` 一一对应；换模型后旧向量自动失效
 - **懒索引**：老记忆第一次被检索时批量补算向量，不需要数据迁移脚本
 - **降级**：模型下载失败 / 断网时自动切换哈希向量或纯词法，主链路不中断
+- **可选重排**：`RERANK_ENABLED=true` 时对融合 Top-20 跑 Cross-Encoder；默认关闭（模型约 570MB），评测/演示可开
 
 #### 离线评测结果
 
@@ -128,9 +130,11 @@ final     = relevance × time_decay × (0.8 + importance × 0.4)
 | BM25 | 0.686 | 0.910 | 0.842 | 0.831 |
 | Dense | 0.821 | 0.878 | 0.902 | 0.869 |
 | **Hybrid（线上默认）** | **0.782** | **0.949** | **0.892** | **0.885** |
+| **Hybrid + Cross-Encoder** | **0.878** | **0.949** | **0.981** | **0.947** |
 
 Hybrid 相对 TF-IDF：**Recall@1 +14.0%、Recall@5 +4.2%、MRR +5.9%、nDCG@5 +6.3%**。
-纯 Dense 的 Top-1 更高，但 Recall@5 会掉；混合检索在「排得准」和「召得全」之间取得平衡。
+再叠加 Cross-Encoder 重排：**Recall@1 0.782→0.878（+12.3%）、MRR 0.892→0.981（+9.9%）、nDCG@5 0.885→0.947（+7.0%）**，Recall@5 保持 0.949。
+纯 Dense 的 Top-1 更高，但 Recall@5 会掉；混合检索在「排得准」和「召得全」之间取得平衡，rerank 再把 Top-1 推上去。
 复现：`python -m eval.retrieval_eval --embedding fastembed --json eval/results/retrieval_eval.json`
 
 ### 3. 流式输出（SSE）
@@ -197,7 +201,7 @@ python -m uvicorn src.api.main:app --host 0.0.0.0 --port 8000
 ### 测试与评测
 
 ```bash
-pytest tests -q                              # 41 项离线测试（不联网、不花钱）
+pytest tests -q                              # 42 项离线测试（不联网、不花钱）
 python -m eval.retrieval_eval --embedding fastembed   # 检索消融实验
 jupyter nbconvert --execute main.ipynb --output main.executed.ipynb
 # main.ipynb 内含 56 条功能断言（分层/检索/固化/隔离/遗忘/接口），离线可跑
@@ -250,6 +254,7 @@ src/
 │   ├── embedder.py            # fastembed / 哈希 双后端
 │   ├── bm25.py                # BM25
 │   ├── hybrid.py              # 归一化、加权融合、RRF
+│   ├── rerank.py              # Cross-Encoder 重排（可降级）
 │   └── metrics.py             # Recall@K / MRR / nDCG
 ├── security/guardrails.py     # 输入/输出护栏
 ├── tools/                     # Tool 抽象 + recall_memory + check_time
@@ -260,7 +265,7 @@ eval/
 ├── dataset.json               # 48 条记忆 + 26 条查询的人工标注
 ├── retrieval_eval.py          # 四路检索消融实验
 └── results/retrieval_eval.json
-tests/                         # 41 项离线测试
+tests/                         # 42 项离线测试
 static/                        # 网页前端（纯 HTML/CSS/JS，无构建）
 data/                          # NPC 人设 / 场景 / 任务 / 线索
 ```

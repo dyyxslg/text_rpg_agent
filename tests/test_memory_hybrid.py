@@ -63,3 +63,24 @@ def test_tfidf_mode_still_works(tmp_db, monkeypatch):
     assert results
     assert "短刀" in results[0].content
     assert "dense_score" not in results[0].score_detail
+
+
+def test_rerank_can_reorder_results(tmp_db, monkeypatch):
+    """交叉编码器打分应能覆盖融合排序，且分数进入 score_detail。"""
+    from src.retrieval import rerank as rerank_module
+
+    class FakeReranker:
+        model_id = "fake-reranker"
+
+        def score(self, query, documents):
+            return [10.0 if "麦酒" in doc else 0.0 for doc in documents]
+
+    monkeypatch.setattr(settings, "RERANK_ENABLED", True)
+    monkeypatch.setattr(rerank_module, "get_reranker", lambda *a, **k: FakeReranker())
+
+    mm = MemoryManager("p1", "npc_blacksmith", store=tmp_db)
+    _seed(mm)
+    results = mm.retrieve_memories("我想喝点东西", limit=3)
+    assert results
+    assert "麦酒" in results[0].content
+    assert "rerank_score" in results[0].score_detail
